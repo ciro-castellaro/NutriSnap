@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth/auth";
 import { analyzeFood } from "@/lib/ai/analyze-food";
 import { AnalyzeFoodError } from "@/lib/ai/types";
-
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+import {
+  ALLOWED_IMAGE_TYPES,
+  IMAGE_TOO_LARGE_MESSAGE,
+  MAX_IMAGE_BYTES,
+  UNSUPPORTED_IMAGE_MESSAGE,
+} from "@/lib/images/limits";
 
 export async function POST(request: Request) {
   const session = await auth();
@@ -24,18 +27,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No se recibió ninguna imagen." }, { status: 400 });
   }
 
-  if (!ALLOWED_MIME_TYPES.has(file.type)) {
-    return NextResponse.json(
-      { error: "Formato de imagen no soportado. Usá JPEG, PNG o WEBP." },
-      { status: 400 }
-    );
+  if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+    return NextResponse.json({ error: UNSUPPORTED_IMAGE_MESSAGE }, { status: 400 });
   }
 
   if (file.size > MAX_IMAGE_BYTES) {
-    return NextResponse.json(
-      { error: "La imagen es demasiado grande. Probá con una foto más liviana." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: IMAGE_TOO_LARGE_MESSAGE }, { status: 400 });
   }
 
   try {
