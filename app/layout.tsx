@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { PwaRegister } from "@/components/pwa-register";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,8 +16,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI Calorie Tracker",
+  title: "NutriSnap",
   description: "Registrá tus comidas y estimá calorías con una foto.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "NutriSnap",
+  },
 };
 
 export const viewport: Viewport = {
@@ -45,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           {children}
           <Toaster />
+          <PwaRegister />
         </ThemeProvider>
       </body>
     </html>
