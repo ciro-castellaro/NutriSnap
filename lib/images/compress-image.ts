@@ -7,6 +7,7 @@ import {
 
 const MAX_SIDE_PX = 1600;
 const JPEG_QUALITY = 0.8;
+const CANVAS_READ_TOLERANCE = 8;
 
 /**
  * Prepara una foto para subirla: la achica y la convierte a JPEG en el navegador.
@@ -18,7 +19,8 @@ export async function compressImage(file: File): Promise<File> {
   try {
     result = await resizeToJpeg(file);
   } catch {
-    // El navegador no pudo decodificarla (ej. HEIC): queda el original.
+    // El navegador no pudo decodificarla (ej. HEIC) o bloquea la lectura del
+    // canvas: queda el original.
   }
 
   if (!ALLOWED_IMAGE_TYPES.has(result.type)) throw new Error(UNSUPPORTED_IMAGE_MESSAGE);
@@ -26,7 +28,38 @@ export async function compressImage(file: File): Promise<File> {
   return result;
 }
 
+// Algunos navegadores con protección anti-fingerprinting (ej. Firefox con
+// resistFingerprinting, Tor) no fallan al leer un canvas: devuelven píxeles en
+// blanco o al azar. Se prueba con un patrón conocido para no subir esa imagen.
+// La tolerancia admite el ruido mínimo que agregan otros (ej. Brave).
+function assertCanvasReadable() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 16;
+  canvas.height = 1;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas 2D no disponible");
+
+  const expected = Array.from({ length: canvas.width }, (_, x) => [
+    x * 16,
+    255 - x * 16,
+    x % 2 ? 200 : 50,
+    255,
+  ]);
+  expected.forEach(([r, g, b], x) => {
+    context.fillStyle = `rgb(${r}, ${g}, ${b})`;
+    context.fillRect(x, 0, 1, 1);
+  });
+
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  const matches = expected
+    .flat()
+    .every((value, i) => Math.abs(data[i] - value) <= CANVAS_READ_TOLERANCE);
+  if (!matches) throw new Error("El navegador bloquea la lectura del canvas");
+}
+
 async function resizeToJpeg(file: File): Promise<File> {
+  assertCanvasReadable();
+
   // "from-image" aplica la orientación EXIF, que se pierde al recodificar.
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   const canvas = document.createElement("canvas");
