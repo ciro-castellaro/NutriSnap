@@ -3,6 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { requireUserId } from "@/lib/auth/actions";
 import { getMealHistory } from "@/lib/db/meals";
 import { formatDayLabel } from "@/lib/nutrition/calculations";
+import { getDayKey } from "@/lib/nutrition/dates";
 import { toMealDTO } from "@/lib/nutrition/mappers";
 import { MEAL_TYPE_LABELS, type Meal } from "@/types/nutrition";
 
@@ -16,12 +17,10 @@ const MEAL_EMOJI: Record<Meal["mealType"], string> = {
 function groupByDay(meals: Meal[]): Array<[string, Meal[]]> {
   const groups = new Map<string, Meal[]>();
   for (const meal of meals) {
-    const key = new Date(meal.consumedAt).toDateString();
+    const key = getDayKey(new Date(meal.consumedAt));
     groups.set(key, [...(groups.get(key) ?? []), meal]);
   }
-  return Array.from(groups.entries()).sort(
-    ([a], [b]) => new Date(b).getTime() - new Date(a).getTime()
-  );
+  return Array.from(groups.entries()).sort(([a], [b]) => b.localeCompare(a));
 }
 
 export default async function MealsHistoryPage() {
