@@ -1,14 +1,10 @@
 import { analyzeWithOpenAICompatible } from "@/lib/ai/providers/openai-compatible";
-import { AnalyzeFoodError, type AnalyzeFoodInput } from "@/lib/ai/types";
+import type { AnalyzeFoodInput, ProviderCredentials } from "@/lib/ai/types";
 
-export async function analyzeWithOpenRouter(input: AnalyzeFoodInput) {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new AnalyzeFoodError("OpenRouter no está configurado.");
-
+export function analyzeWithOpenRouter(input: AnalyzeFoodInput, credentials: ProviderCredentials) {
   return analyzeWithOpenAICompatible(input, {
+    ...credentials,
     baseUrl: "https://openrouter.ai/api/v1",
-    apiKey,
-    model: process.env.OPENROUTER_MODEL || "google/gemma-4-31b-it:free",
-    providerName: "OpenRouter",
+    model: "google/gemma-4-31b-it:free",
   });
 }

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { href: "/", label: "Hoy", icon: Home },
   { href: "/meals", label: "Historial", icon: History },
-  { href: "/settings", label: "Objetivos", icon: Settings },
+  { href: "/settings", label: "Ajustes", icon: Settings },
 ] as const;
 
 export function BottomNav() {

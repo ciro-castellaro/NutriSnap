@@ -4,18 +4,22 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { PhotoCaptureStep } from "@/components/meals/photo-capture-step";
+import { MissingKeyStep } from "@/components/meals/missing-key-step";
 import { AnalyzingStep } from "@/components/meals/analyzing-step";
 import { ReviewStep } from "@/components/meals/review-step";
+import { analyzeFood } from "@/lib/ai/analyze-food";
+import { readAiKeys, useAiKeys } from "@/lib/ai/keys";
 import { compressImage } from "@/lib/images/compress-image";
-import { IMAGE_TOO_LARGE_MESSAGE } from "@/lib/images/limits";
+import { fileToBase64 } from "@/lib/images/file-to-base64";
 import { generateId, inferMealType } from "@/lib/nutrition/calculations";
 import { saveMealAction } from "@/lib/nutrition/actions";
-import type { FoodAnalysisResult, FoodItem, MealType } from "@/types/nutrition";
+import type { FoodItem, MealType } from "@/types/nutrition";
 
 type Step = "capture" | "analyzing" | "review";
 
 export default function NewMealPage() {
   const router = useRouter();
+  const keys = useAiKeys();
   const [step, setStep] = useState<Step>("capture");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [foods, setFoods] = useState<FoodItem[]>([]);
@@ -33,28 +37,11 @@ export default function NewMealPage() {
     setStep("analyzing");
 
     try {
-      const formData = new FormData();
-      formData.set("image", await compressImage(file));
-
-      const response = await fetch("/api/analyze-food", {
-        method: "POST",
-        body: formData,
-      });
-
-      // Un error de la plataforma (ej. 413 de Vercel) puede no venir en JSON o traer otro formato.
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok || !data) {
-        throw new Error(
-          typeof data?.error === "string"
-            ? data.error
-            : response.status === 413
-              ? IMAGE_TOO_LARGE_MESSAGE
-              : "No pudimos analizar la imagen. Probá de nuevo en unos minutos."
-        );
-      }
-
-      const analysis = data as FoodAnalysisResult;
+      const image = await compressImage(file);
+      const analysis = await analyzeFood(
+        { base64: await fileToBase64(image), mimeType: image.type },
+        readAiKeys()
+      );
       setFoods(analysis.foods.map((food) => ({ ...food, id: generateId() })));
       setStep("review");
     } catch (error) {
@@ -91,6 +78,9 @@ export default function NewMealPage() {
   }
 
   if (step === "capture") {
+    // Hasta hidratar no se sabe si hay claves: mejor nada que mostrar el paso equivocado.
+    if (!keys) return null;
+    if (Object.keys(keys).length === 0) return <MissingKeyStep />;
     return <PhotoCaptureStep onPhotoSelected={handlePhotoSelected} />;
   }
 
