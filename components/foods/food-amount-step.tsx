@@ -71,7 +71,7 @@ export function FoodAmountStep({ food, onAdd, onBack }: FoodAmountStepProps) {
           {MACROS.map(({ key, label, color }) => (
             <Value key={key} label={label} color={color} text={`${formatFoodValue(portion[key])} g`} />
           ))}
-          <Value label="Fibra" text={fiber === null ? "sin dato" : `${formatFoodValue(fiber)} g`} />
+          <Value label="Fibra" text={fiber === null ? "Sin dato" : `${formatFoodValue(fiber)} g`} />
         </dl>
       </section>
 

@@ -24,7 +24,7 @@ const COPY: Record<ReviewStepProps["source"], { title: string; description: stri
   manual: {
     title: "Cargá tu comida",
     description:
-      "Agregá cada alimento con su cantidad y sus valores. Suelen estar en la etiqueta del envase.",
+      "Buscá cada alimento y poné cuántos gramos comiste: los valores se calculan solos.",
   },
 };
 
