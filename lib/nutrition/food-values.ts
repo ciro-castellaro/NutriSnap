@@ -32,9 +32,15 @@ const PLAIN_NUMBER = /^\d*[.,]?\d*$/;
 // decimal ("1,125"), salvo que después venga un punto decimal ("1,500.5").
 const GROUPED_NUMBER = /^[1-9]\d{0,2}(?:(?:\.\d{3})+(?:,\d*)?|(?:,\d{3})+\.\d*)$/;
 
+// Escribir sobre un "0" deja ceros de más: "01.500" es "1.500", pero "0.500" queda igual.
+function stripLeadingZeros(text: string): string {
+  return text.replace(/^0+(?=\d)/, "");
+}
+
 /** Si el texto puede ser un número positivo a medio escribir ("12,", ",5", "1.500,"). */
 export function isFoodValueText(text: string): boolean {
-  return PLAIN_NUMBER.test(text) || GROUPED_NUMBER.test(text);
+  const number = stripLeadingZeros(text);
+  return PLAIN_NUMBER.test(number) || GROUPED_NUMBER.test(number);
 }
 
 function toDecimalText(text: string): string {
@@ -47,7 +53,7 @@ function toDecimalText(text: string): string {
 /** Convierte lo escrito a número, sin pasar de `max`. Devuelve null si no hay ninguno. */
 export function parseFoodValue(text: string, max: number): number | null {
   if (!isFoodValueText(text) || !/\d/.test(text)) return null;
-  return Math.min(Number(toDecimalText(text)), max);
+  return Math.min(Number(toDecimalText(stripLeadingZeros(text))), max);
 }
 
 /** Si la cantidad se mostraría como cero. */

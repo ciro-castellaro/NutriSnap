@@ -40,7 +40,11 @@ export function NumberField({ label, value, max, onChange, onFocus }: NumberFiel
         className="h-11 tabular-nums"
         value={draft ?? (value === null ? "" : formatFoodValue(value))}
         onChange={handleChange}
-        onFocus={onFocus}
+        onFocus={(event) => {
+          // Así lo que se escribe reemplaza el valor anterior en vez de sumarse.
+          event.currentTarget.select();
+          onFocus?.();
+        }}
         onBlur={() => setDraft(null)}
       />
     </div>
