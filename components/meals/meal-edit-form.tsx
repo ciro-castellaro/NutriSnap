@@ -18,6 +18,7 @@ export function MealEditForm({ meal, onSaved }: MealEditFormProps) {
   const [foods, setFoods] = useState(() => meal.foods.map(normalizeFood));
   const [mealType, setMealType] = useState(meal.mealType);
   const [saving, setSaving] = useState(false);
+  const [saveCount, setSaveCount] = useState(0);
 
   async function handleSave() {
     setSaving(true);
@@ -32,6 +33,7 @@ export function MealEditForm({ meal, onSaved }: MealEditFormProps) {
         return;
       }
       toast.success("Comida actualizada");
+      setSaveCount((count) => count + 1);
       onSaved(mealType);
     } catch {
       toast.error("No pudimos guardar los cambios. Probá de nuevo.");
@@ -47,6 +49,7 @@ export function MealEditForm({ meal, onSaved }: MealEditFormProps) {
         mealType={mealType}
         onFoodsChange={setFoods}
         onMealTypeChange={setMealType}
+        saveCount={saveCount}
       />
 
       <Button

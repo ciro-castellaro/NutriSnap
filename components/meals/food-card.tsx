@@ -19,16 +19,26 @@ interface FoodCardProps {
   food: FoodItem;
   onChange: (food: FoodItem) => void;
   onRemove: () => void;
+  /** Cambia cada vez que se guarda la comida. */
+  saveCount: number;
 }
 
 const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
-export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
+export function FoodCard({ food, onChange, onRemove, saveCount }: FoodCardProps) {
   const nameId = useId();
   // Valores desde los que se recalcula al cambiar los gramos.
   const [base, setBase] = useState(food);
   const [beforeEdit, setBeforeEdit] = useState({ food, base });
+  const [seenSaveCount, setSeenSaveCount] = useState(saveCount);
   const lowConfidence = food.confidence < LOW_CONFIDENCE_THRESHOLD;
+
+  // La primera cantidad de un alimento que no la tenía puede estar mal escrita: recién
+  // sirve de referencia al guardarla, o al editar después alguno de los otros valores.
+  if (seenSaveCount !== saveCount) {
+    setSeenSaveCount(saveCount);
+    if (base.grams <= 0) setBase(food);
+  }
 
   // Un campo vacío es un paso intermedio: vuelve a lo que había antes de editarlo.
   function restoreBeforeEdit() {
@@ -39,11 +49,6 @@ export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
   function handleGramsChange(grams: number | null) {
     if (grams === null) return restoreBeforeEdit();
     onChange({ ...scaleFood(base, grams), name: food.name });
-  }
-
-  function handleGramsBlur() {
-    // Recién al terminar de escribir se conoce la cantidad de un alimento que no la tenía.
-    if (base.grams <= 0) setBase(food);
   }
 
   function handleValueChange(field: FoodValueField, value: number | null) {
@@ -102,7 +107,6 @@ export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
           label="Cantidad (g)"
           {...valueFieldProps("grams")}
           onChange={handleGramsChange}
-          onBlur={handleGramsBlur}
         />
 
         <div className="grid grid-cols-2 gap-3">

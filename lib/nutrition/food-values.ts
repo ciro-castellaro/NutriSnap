@@ -25,8 +25,9 @@ export function formatFoodValue(value: number): string {
 }
 
 const PLAIN_NUMBER = /^\d*[.,]?\d*$/;
-// "1.500" son mil quinientos, y "1.500,5" suma un decimal. "0,500" no: empieza en cero.
-const GROUPED_NUMBER = /^[1-9]\d{0,2}(?:(?:\.\d{3})+(?:,\d*)?|(?:,\d{3})+(?:\.\d*)?)$/;
+// El punto agrupa miles ("1.500", "1.500,5"), salvo tras un cero ("0.500"). La coma es
+// decimal ("1,125"), salvo que después venga un punto decimal ("1,500.5").
+const GROUPED_NUMBER = /^[1-9]\d{0,2}(?:(?:\.\d{3})+(?:,\d*)?|(?:,\d{3})+\.\d*)$/;
 
 /** Si el texto puede ser un número positivo a medio escribir ("12,", ",5", "1.500,"). */
 export function isFoodValueText(text: string): boolean {
