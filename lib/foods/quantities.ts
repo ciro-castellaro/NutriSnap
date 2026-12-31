@@ -19,7 +19,7 @@ const AND_HALF = "(?: y (?:medi[oa]|cuarto))?";
 function createAmount(units: string): RegExp {
   return new RegExp(
     `(?<![a-z0-9.,/-])${NUMBER}(?: (?:cuarto|tercio|medio)s?)?${AND_HALF}(?:(?: de)? ?${units})?` +
-      `(?![a-z0-9]|[.,/]\\d)${AND_HALF}(?: de(?= ))?`,
+      `(?![a-z0-9]|[.,/]\\d)${AND_HALF}(?: de(?= |$))?`,
     "g"
   );
 }
