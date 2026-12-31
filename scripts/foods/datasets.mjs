@@ -8,7 +8,7 @@ const SITE = "https://fdc.nal.usda.gov";
 const DOWNLOADS_PAGE = `${SITE}/download-datasets/`;
 
 // En orden de preferencia: ante un duplicado queda el de la primera fuente. La posición
-// es también el código de la fuente en el archivo de la app (lib/foods/catalog.ts).
+// es también el código de la fuente en el archivo de la app (SOURCES en lib/foods/catalog.ts).
 export const DATASETS = [
   { source: "usda-foundation", slug: "foundation" },
   { source: "usda-sr-legacy", slug: "sr_legacy" },

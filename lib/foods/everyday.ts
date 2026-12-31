@@ -1,7 +1,7 @@
 /**
  * Alimentos de todos los días, para que al buscar "arroz" aparezcan antes que las
  * galletas o la harina de arroz. Entre dos que coinciden igual va primero el que está
- * antes en la lista. Van por su nombre original en USDA porque los FDC ID cambian con cada
+ * antes en la lista. Van por su nombre original (en USDA o en TACO) porque los FDC ID cambian con cada
  * versión; si uno deja de existir, solo pierde la prioridad.
  */
 const EVERYDAY_FOODS = [
@@ -15,6 +15,7 @@ const EVERYDAY_FOODS = [
   "Pasta, cooked, enriched, without added salt",
   "Pasta, dry, unenriched",
   "Pasta with sauce, NFS",
+  "Nhoque, batata, cozido",
   "Gnocchi, potato",
   "Bread, white",
   "Bread, French or Vienna",
@@ -65,6 +66,7 @@ const EVERYDAY_FOODS = [
   "Chicken breast, grilled without sauce, skin not eaten",
   "Beef, NFS",
   "Beef, steak, NFS",
+  "Carne, bovina, costela, assada",
   "Beef, shortribs",
   "Beef, rib, shortribs, separable lean and fat, choice, raw",
   "Beef, roast",
@@ -74,8 +76,10 @@ const EVERYDAY_FOODS = [
   "Beef, steak, sirloin, lean and fat eaten",
   "Beef, steak, strip, lean and fat eaten",
   "Beef, steak, flank",
+  "Carne, bovina, contra-filé, à milanesa",
   "Veal, leg (top round), separable lean and fat, cooked, pan-fried, breaded",
   "Beef, steak, country fried",
+  "Frango, filé, à milanesa",
   "Chicken breast, fried, coated, skin / coating eaten, from raw",
   "Pork, NFS",
   "Pork, chop, NS as to fat eaten",
@@ -187,11 +191,12 @@ const EVERYDAY_FOODS = [
 ];
 
 /**
- * Cómo se llama acá a algunos alimentos del catálogo, por su nombre original en USDA. Solo
+ * Cómo se llama acá a algunos alimentos del catálogo, por su nombre original. Solo
  * si es el mismo alimento: los valores tienen que servir para lo que la persona comió.
  */
 const LOCAL_NAMES = new Map<string, string[]>([
   ["Beef, shortribs", ["asado", "tira de asado"]],
+  ["Carne, bovina, costela, assada", ["asado", "tira de asado", "asado al horno"]],
   [
     'Beef, shank crosscuts, separable lean only, trimmed to 1/4" fat, choice, cooked, simmered',
     ["osobuco"],
@@ -226,7 +231,15 @@ const LOCAL_NAMES = new Map<string, string[]>([
     'Beef, shoulder pot roast or steak, boneless, separable lean and fat, trimmed to 0" fat, all grades, raw',
     ["paleta"],
   ],
-  ["Beef, steak, country fried", ["milanesa", "milanesa de carne"]],
+  ["Carne, bovina, lagarto, cozido", ["peceto"]],
+  ["Carne, bovina, coxão mole, sem gordura, cozido", ["nalga"]],
+  ["Carne, bovina, patinho, sem gordura, grelhado", ["bola de lomo"]],
+  ["Porco, pernil, assado", ["pata de cerdo"]],
+  ["Carne, bovina, contra-filé, à milanesa", ["milanesa", "milanesa de carne"]],
+  ["Frango, filé, à milanesa", ["milanesa de pollo"]],
+  ["Nhoque, batata, cozido", ["ñoquis"]],
+  ["Chá, mate, infusão 5%", ["mate", "mates"]],
+  ["Beef, steak, country fried", ["milanesa"]],
   [
     "Veal, leg (top round), separable lean and fat, cooked, pan-fried, breaded",
     ["milanesa", "milanesa de ternera"],

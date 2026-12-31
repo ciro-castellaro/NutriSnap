@@ -1,4 +1,5 @@
-// Arma la base de alimentos de la app con los datos oficiales de USDA FoodData Central.
+// Arma la base de alimentos de la app con los datos oficiales de USDA FoodData Central y los
+// alimentos elegidos de la tabla TACO.
 // Uso: npm run foods:build
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -6,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DATASETS, downloadLatest, readFoods } from "./datasets.mjs";
 import { describeDifference, mergeSameNames, normalizeFood, removeDuplicates } from "./normalize.mjs";
+import { readTacoFoods } from "./taco.mjs";
 import { createAliasFinder, createTranslator, findProblems } from "./translations.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -58,9 +60,13 @@ for (const foods of sameName) {
   const details = describeDifference(foods);
   foods.forEach((food, index) => (food.name = `${food.name}, ${details[index]}`));
 }
-checkNames(kept);
-const rows = kept.map(({ fdcId, source, name, originalName, aliases, values }) => [
-  fdcId,
+// Aparte de los controles de duplicados: sumar o sacar uno nunca cambia los de USDA. El código de
+// fuente sigue a los de DATASETS.
+const tacoFoods = readTacoFoods(DATASETS.length).map((food) => ({ ...food, aliases: findAliases(food.name) }));
+const foods = [...kept.map(({ fdcId, ...food }) => ({ ...food, id: fdcId })), ...tacoFoods];
+checkNames(foods);
+const rows = foods.map(({ id, source, name, originalName, aliases, values }) => [
+  id,
   source,
   name,
   originalName,
@@ -87,7 +93,7 @@ const updatedWorker = worker.replace(/^const FOODS_URL = ".*";/m, () => `const F
 if (!updatedWorker.includes(`"${url}"`)) throw new Error("No se encontró FOODS_URL en public/sw.js");
 if (updatedWorker !== worker) fs.writeFileSync(SERVICE_WORKER, updatedWorker);
 
-console.log(`\n${url}: ${rows.length} alimentos (${incomplete} incompletos y ${duplicates.length + merged.length} duplicados descartados)`);
+console.log(`\n${url}: ${rows.length} alimentos, ${tacoFoods.length} de TACO (${incomplete} incompletos y ${duplicates.length + merged.length} duplicados descartados)`);
 report("Sin traducción", untranslated);
 report("Cambiaron de nombre: revisar la traducción", renamed);
 report("Traducciones para revisar", problems);
@@ -101,9 +107,9 @@ report("Unidos por tener el mismo nombre y valores similares", merged.map((food)
 function checkNames(foods) {
   const names = new Set();
   const errors = [];
-  for (const { fdcId, name } of foods) {
-    if (name.length > MAX_NAME_LENGTH) errors.push(`${fdcId} ${name}: ${name.length} caracteres`);
-    if (names.has(name.toLowerCase())) errors.push(`${fdcId} ${name}: repetido`);
+  for (const { id, name } of foods) {
+    if (name.length > MAX_NAME_LENGTH) errors.push(`${id} ${name}: ${name.length} caracteres`);
+    if (names.has(name.toLowerCase())) errors.push(`${id} ${name}: repetido`);
     names.add(name.toLowerCase());
   }
   if (errors.length > 0) throw new Error(`Nombres para corregir (hasta ${MAX_NAME_LENGTH}, sin repetir):\n  ${errors.join("\n  ")}`);
