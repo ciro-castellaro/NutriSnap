@@ -3,17 +3,24 @@
 import { useState } from "react";
 import { GoalsSettings } from "@/components/nutrition/goals-settings";
 import { AiKeysSection } from "@/components/settings/ai-keys-section";
+import { CustomFoodsSection } from "@/components/settings/custom-foods-section";
 import { DataSection } from "@/components/settings/data-section";
 
 export function SettingsSections() {
-  // Al importar objetivos, la key nueva hace que el formulario los vuelva a leer.
+  // Al importar, la key nueva hace que cada sección vuelva a leer sus datos.
   const [goalsRevision, setGoalsRevision] = useState(0);
+  const [customFoodsRevision, setCustomFoodsRevision] = useState(0);
 
   return (
     <>
-      <GoalsSettings key={goalsRevision} />
+      <GoalsSettings key={`goals-${goalsRevision}`} />
       <AiKeysSection />
-      <DataSection onGoalsReplaced={() => setGoalsRevision((revision) => revision + 1)} />
+      <DataSection
+        onGoalsReplaced={() => setGoalsRevision((revision) => revision + 1)}
+        onCustomFoodsAdded={() => setCustomFoodsRevision((revision) => revision + 1)}
+      />
+      {/* Última porque crece al cargar: así no mueve las secciones a las que se llega por link. */}
+      <CustomFoodsSection key={`foods-${customFoodsRevision}`} />
     </>
   );
 }

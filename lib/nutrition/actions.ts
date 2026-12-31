@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { FOOD_LIMITS, MAX_FOOD_NAME_LENGTH } from "@/lib/nutrition/food-values";
+import { foodOriginSchema } from "@/lib/foods/schema";
+import { FOOD_LIMITS, MAX_FIBER, MAX_FOOD_NAME_LENGTH } from "@/lib/nutrition/food-values";
 import { StorageError } from "@/lib/storage/database";
 import { createMeal, deleteMeal, updateMeal } from "@/lib/storage/meals";
 import { updateGoal } from "@/lib/storage/nutrition-goals";
@@ -17,7 +18,9 @@ const foodInputSchema = z.object({
   protein: z.number().nonnegative().max(FOOD_LIMITS.protein),
   carbs: z.number().nonnegative().max(FOOD_LIMITS.carbs),
   fat: z.number().nonnegative().max(FOOD_LIMITS.fat),
+  fiber: z.number().nonnegative().max(MAX_FIBER).nullable().optional(),
   confidence: z.number().min(0).max(1),
+  origin: foodOriginSchema.optional(),
 });
 
 const mealTypeSchema = z.enum(["breakfast", "lunch", "snack", "dinner"]);

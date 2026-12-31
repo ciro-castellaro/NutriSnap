@@ -25,13 +25,18 @@ Open http://localhost:3000.
 
 ## Your Data
 
-Meals and nutrition goals are stored in the browser's IndexedDB, only on the device where you saved them:
+Meals, custom foods and nutrition goals are stored in the browser's IndexedDB, only on the device where you saved them:
 
 * Clearing the browser's site data deletes them permanently, and iOS may do it on its own for sites that go unused and are not on the home screen.
-* The settings page exports them to a JSON file and imports it back. Importing adds the missing meals, keeps the existing ones, and replaces the goals only if you choose to. AI keys are never included.
+* The settings page exports them to a JSON file and imports it back. Importing adds the missing meals and custom foods, keeps the existing ones, and replaces the goals only if you choose to. AI keys are never included. Files exported by older versions can still be imported, but older versions cannot read new files.
 * On iOS the home screen app has its own storage and starts empty: export from the browser first, then import the file in the installed app.
 * They are not synced between devices, or between browsers on the same device.
 * After the first save the app asks the browser to keep the data even when the device is low on space. The browser may decline.
+
+### Custom foods and fiber
+
+* Custom foods are created, edited and deleted in the settings page, with their values per 100 g. They have their own IndexedDB database (`nutrisnap-foods`), so the version of the meals database does not change and an older copy of the app saved for offline use can still open it. Changing or deleting one never modifies meals that were already saved.
+* Fiber is optional. When it is not known (photos, meals saved before it existed, labels that omit it) it is shown as "Sin dato", never as 0, and a meal total that includes unknown values is marked as partial.
 
 ## AI Keys
 
@@ -73,7 +78,7 @@ In the app, `loadCatalog()` in `lib/foods/catalog.ts` returns the foods.
 
 ```text
 app/            # routes (App Router): dashboard, meals, settings
-components/     # UI components (ui/, meals/, nutrition/, settings/, dashboard/)
+components/     # UI components (ui/, meals/, foods/, nutrition/, settings/, dashboard/)
 lib/            # business logic: ai/, foods/, images/, nutrition/, storage/ (IndexedDB)
 scripts/foods/  # builds the food database
 types/          # shared types

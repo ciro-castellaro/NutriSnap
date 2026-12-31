@@ -7,21 +7,27 @@ import { ImportBackupDialog } from "@/components/settings/import-backup-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { generateId } from "@/lib/nutrition/calculations";
-import { countNewMeals, createBackup } from "@/lib/storage/backup";
-import { BackupFileError, readBackupFile, type Backup } from "@/lib/storage/backup-file";
+import { countAdditions, createBackup, type BackupAdditions } from "@/lib/storage/backup";
+import {
+  BackupFileError,
+  isEmptyBackup,
+  readBackupFile,
+  type Backup,
+} from "@/lib/storage/backup-file";
 import { StorageError } from "@/lib/storage/database";
 import { useIsIosBrowser } from "@/lib/storage/device";
 import { shareBackup } from "@/lib/storage/share-backup";
 
 interface DataSectionProps {
   onGoalsReplaced: () => void;
+  onCustomFoodsAdded: () => void;
 }
 
 interface SelectedBackup {
   /** Distinto en cada elección, para que el diálogo arranque siempre de cero. */
   selectionId: string;
   backup: Backup;
-  newMeals: number;
+  additions: BackupAdditions;
 }
 
 function toErrorMessage(error: unknown, defaultMessage: string): string {
@@ -30,7 +36,7 @@ function toErrorMessage(error: unknown, defaultMessage: string): string {
   return defaultMessage;
 }
 
-export function DataSection({ onGoalsReplaced }: DataSectionProps) {
+export function DataSection({ onGoalsReplaced, onCustomFoodsAdded }: DataSectionProps) {
   const isIosBrowser = useIsIosBrowser();
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"export" | "read" | null>(null);
@@ -40,11 +46,16 @@ export function DataSection({ onGoalsReplaced }: DataSectionProps) {
   async function handleExport() {
     setBusy("export");
     try {
-      const backup = await createBackup();
-      if (backup.meals.length === 0 && !backup.goals) {
-        toast.info("Todavía no tenés datos para exportar.");
+      const { backup, customFoodsMissing } = await createBackup();
+      if (isEmptyBackup(backup)) {
+        if (customFoodsMissing) toast.error("No pudimos leer tus alimentos. Probá de nuevo.");
+        else toast.info("Todavía no tenés datos para exportar.");
       } else if (await shareBackup(backup)) {
-        toast.success("Copia exportada");
+        if (customFoodsMissing) {
+          toast.warning("Exportamos la copia sin tus alimentos, porque no pudimos leerlos.");
+        } else {
+          toast.success("Copia exportada");
+        }
       }
     } catch (error) {
       toast.error(toErrorMessage(error, "No pudimos exportar tus datos. Probá de nuevo."));
@@ -61,12 +72,12 @@ export function DataSection({ onGoalsReplaced }: DataSectionProps) {
     setBusy("read");
     try {
       const backup = await readBackupFile(file);
-      if (backup.meals.length === 0 && !backup.goals) {
+      if (isEmptyBackup(backup)) {
         toast.info("La copia no tiene datos para importar.");
         return;
       }
-      const newMeals = await countNewMeals(backup);
-      setSelected({ selectionId: generateId(), backup, newMeals });
+      const additions = await countAdditions(backup);
+      setSelected({ selectionId: generateId(), backup, additions });
       setDialogOpen(true);
     } catch (error) {
       toast.error(toErrorMessage(error, "No pudimos leer el archivo. Probá elegirlo de nuevo."));
@@ -82,7 +93,7 @@ export function DataSection({ onGoalsReplaced }: DataSectionProps) {
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Tus datos</h2>
         <p className="text-sm text-muted-foreground">
-          Tus comidas y objetivos están solo en este dispositivo. Si lo perdés o se borran los
+          Tus comidas, alimentos y objetivos están solo en este dispositivo. Si lo perdés o se borran los
           datos del navegador, se pierden. Para protegerlos, instalá la app en la pantalla de
           inicio y exportá una copia cada tanto.
         </p>
@@ -124,17 +135,18 @@ export function DataSection({ onGoalsReplaced }: DataSectionProps) {
       </Card>
 
       <p className="text-xs text-muted-foreground">
-        La copia es un archivo con tus comidas y objetivos. Nunca incluye tus claves de IA.
+        La copia es un archivo con tus comidas, alimentos y objetivos. Nunca incluye tus claves de IA.
       </p>
 
       {selected && (
         <ImportBackupDialog
           key={selected.selectionId}
           backup={selected.backup}
-          newMeals={selected.newMeals}
+          additions={selected.additions}
           open={dialogOpen}
           onOpenChange={setDialogOpen}
           onGoalsReplaced={onGoalsReplaced}
+          onCustomFoodsAdded={onCustomFoodsAdded}
         />
       )}
     </section>

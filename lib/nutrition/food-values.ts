@@ -14,6 +14,8 @@ export const FOOD_LIMITS: Record<FoodValueField, number> = {
   fat: 5000,
 };
 
+export const MAX_FIBER = 5000;
+
 export const MAX_FOOD_NAME_LENGTH = 120;
 
 const FIELDS = Object.keys(FOOD_LIMITS) as FoodValueField[];
@@ -72,12 +74,19 @@ export function scaleFood(food: FoodItem, grams: number): FoodItem {
     protein: scale("protein"),
     carbs: scale("carbs"),
     fat: scale("fat"),
+    fiber: food.fiber == null ? null : Math.min((food.fiber * grams) / food.grams, MAX_FIBER),
   };
+}
+
+// A diferencia del resto, una fibra inválida queda sin dato: un cero sería inventarlo.
+function normalizeFiber(fiber: number | null | undefined): number | null {
+  if (fiber == null || !Number.isFinite(fiber) || fiber < 0) return null;
+  return Math.min(fiber, MAX_FIBER);
 }
 
 /** Deja los valores finitos y dentro de los máximos. No redondea: eso es solo al mostrarlos. */
 export function normalizeFood<T extends Omit<FoodItem, "id">>(food: T): T {
-  const normalized = { ...food };
+  const normalized = { ...food, fiber: normalizeFiber(food.fiber) };
   for (const field of FIELDS) {
     const value = Number.isFinite(food[field]) ? food[field] : 0;
     normalized[field] = Math.min(Math.max(value, 0), FOOD_LIMITS[field]);
@@ -86,6 +95,17 @@ export function normalizeFood<T extends Omit<FoodItem, "id">>(food: T): T {
 }
 
 export function toMealFoodInput(food: FoodItem): Omit<FoodItem, "id"> {
-  const { name, grams, calories, protein, carbs, fat, confidence } = normalizeFood(food);
-  return { name, grams, calories, protein, carbs, fat, confidence };
+  const { name, grams, calories, protein, carbs, fat, fiber, confidence, origin } =
+    normalizeFood(food);
+  return {
+    name,
+    grams,
+    calories,
+    protein,
+    carbs,
+    fat,
+    fiber,
+    confidence,
+    ...(origin && { origin }),
+  };
 }
