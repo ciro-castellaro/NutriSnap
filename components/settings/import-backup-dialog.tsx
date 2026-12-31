@@ -11,16 +11,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { importBackup } from "@/lib/storage/backup";
+import { importBackup, type BackupAdditions } from "@/lib/storage/backup";
 import type { Backup } from "@/lib/storage/backup-file";
 import { StorageError } from "@/lib/storage/database";
 
 interface ImportBackupDialogProps {
   backup: Backup;
-  newMeals: number;
+  additions: BackupAdditions;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onGoalsReplaced: () => void;
+  onCustomFoodsAdded: () => void;
 }
 
 function formatDate(dateIso: string): string {
@@ -31,32 +32,39 @@ function formatDate(dateIso: string): string {
   });
 }
 
-function countMeals(count: number): string {
-  return `${count.toLocaleString("es-AR")} comida${count !== 1 ? "s" : ""}`;
+function pluralize(count: number, noun: string): string {
+  return `${count.toLocaleString("es-AR")} ${noun}${count !== 1 ? "s" : ""}`;
+}
+
+function describeImport(added: BackupAdditions, goalsReplaced: boolean): string {
+  const parts: string[] = [];
+  if (added.meals > 0) parts.push(pluralize(added.meals, "comida"));
+  if (added.customFoods > 0) parts.push(pluralize(added.customFoods, "alimento"));
+  if (parts.length === 0) return "Objetivos importados";
+  if (goalsReplaced) parts.push("tus objetivos");
+  return `Importamos ${new Intl.ListFormat("es").format(parts)}`;
 }
 
 export function ImportBackupDialog({
   backup,
-  newMeals,
+  additions,
   open,
   onOpenChange,
   onGoalsReplaced,
+  onCustomFoodsAdded,
 }: ImportBackupDialogProps) {
   const [replaceGoals, setReplaceGoals] = useState(false);
   const [importing, setImporting] = useState(false);
   const { goals } = backup;
-  const existingMeals = backup.meals.length - newMeals;
+  const hasSomethingToImport = additions.meals > 0 || additions.customFoods > 0 || replaceGoals;
 
   async function handleImport() {
     setImporting(true);
     try {
       const added = await importBackup(backup, { replaceGoals });
       if (replaceGoals) onGoalsReplaced();
-      toast.success(
-        added > 0
-          ? `Importamos ${countMeals(added)}${replaceGoals ? " y tus objetivos" : ""}`
-          : "Objetivos importados"
-      );
+      if (added.customFoods > 0) onCustomFoodsAdded();
+      toast.success(describeImport(added, replaceGoals));
       onOpenChange(false);
     } catch (error) {
       if (!(error instanceof StorageError)) console.error("[backup]", error);
@@ -77,17 +85,21 @@ export function ImportBackupDialog({
         </DialogHeader>
 
         <dl className="flex flex-col gap-2">
-          <div className="flex justify-between gap-4">
-            <dt>Comidas para agregar</dt>
-            <dd className="font-medium tabular-nums">{newMeals.toLocaleString("es-AR")}</dd>
-          </div>
-          {existingMeals > 0 && (
-            <div className="flex justify-between gap-4">
-              <dt>Ya las tenés (no se tocan)</dt>
-              <dd className="font-medium tabular-nums">
-                {existingMeals.toLocaleString("es-AR")}
-              </dd>
-            </div>
+          <CountRow label="Comidas para agregar" count={additions.meals} />
+          {backup.meals.length > additions.meals && (
+            <CountRow
+              label="Ya las tenés (no se tocan)"
+              count={backup.meals.length - additions.meals}
+            />
+          )}
+          {backup.customFoods.length > 0 && (
+            <CountRow label="Alimentos para agregar" count={additions.customFoods} />
+          )}
+          {backup.customFoods.length > additions.customFoods && (
+            <CountRow
+              label="Ya los tenés (no se tocan)"
+              count={backup.customFoods.length - additions.customFoods}
+            />
           )}
         </dl>
 
@@ -120,7 +132,7 @@ export function ImportBackupDialog({
             Cancelar
           </Button>
           <Button
-            disabled={importing || (newMeals === 0 && !replaceGoals)}
+            disabled={importing || !hasSomethingToImport}
             onClick={handleImport}
           >
             {importing ? "Importando..." : "Importar"}
@@ -128,5 +140,14 @@ export function ImportBackupDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function CountRow({ label, count }: { label: string; count: number }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt>{label}</dt>
+      <dd className="font-medium tabular-nums">{count.toLocaleString("es-AR")}</dd>
+    </div>
   );
 }

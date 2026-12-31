@@ -104,7 +104,7 @@ export function toPromise<T>(request: IDBRequest<T>): Promise<T> {
  * mientras la app está en segundo plano.
  */
 export async function withTransaction<T>(
-  storeNames: StoreName | StoreName[],
+  storeNames: StoreName | readonly StoreName[],
   mode: "readonly" | "readwrite",
   operation: (transaction: IDBTransaction) => Promise<T>
 ): Promise<T> {

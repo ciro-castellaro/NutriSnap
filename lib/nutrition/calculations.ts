@@ -27,6 +27,23 @@ export function sumFoodTotals(foods: FoodItem[]): NutritionTotals {
   );
 }
 
+export interface FiberTotal {
+  /** Suma de los alimentos que la informan. null si ninguno lo hace. */
+  grams: number | null;
+  /** Cuántos alimentos no la informan. */
+  unknownCount: number;
+}
+
+/** Va aparte de los demás totales porque puede faltar el dato, y eso no es un cero. */
+export function sumFiber(foods: FoodItem[]): FiberTotal {
+  const known = foods.flatMap((food) => food.fiber ?? []);
+  const unknownCount = foods.length - known.length;
+  return {
+    grams: known.length === 0 && unknownCount > 0 ? null : known.reduce((a, b) => a + b, 0),
+    unknownCount,
+  };
+}
+
 export function progressPercent(current: number, target: number): number {
   if (target <= 0) return 0;
   return Math.min(100, Math.round((current / target) * 100));

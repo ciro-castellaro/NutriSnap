@@ -5,7 +5,8 @@ import { FoodCard } from "@/components/meals/food-card";
 import { MacroDot } from "@/components/nutrition/macro-dot";
 import { MACROS } from "@/components/nutrition/macros";
 import { Card, CardContent } from "@/components/ui/card";
-import { sumFoodTotals } from "@/lib/nutrition/calculations";
+import { sumFiber, sumFoodTotals } from "@/lib/nutrition/calculations";
+import { formatFoodValue } from "@/lib/nutrition/food-values";
 import { cn } from "@/lib/utils";
 import { MEAL_TYPE_LABELS, type FoodItem, type MealType } from "@/types/nutrition";
 
@@ -26,6 +27,7 @@ export function MealFoodsEditor({
   onMealTypeChange,
 }: MealFoodsEditorProps) {
   const totals = sumFoodTotals(foods);
+  const fiber = sumFiber(foods);
 
   function updateFood(updated: FoodItem) {
     onFoodsChange(foods.map((food) => (food.id === updated.id ? updated : food)));
@@ -99,6 +101,20 @@ export function MealFoodsEditor({
               </div>
             ))}
           </dl>
+          <div className="border-t pt-3">
+            <dl className="flex items-center justify-between gap-2">
+              <dt className="text-xs text-muted-foreground">Fibra</dt>
+              <dd className="font-medium tabular-nums">
+                {fiber.grams === null ? "Sin dato" : `${formatFoodValue(fiber.grams)} g`}
+              </dd>
+            </dl>
+            {fiber.grams !== null && fiber.unknownCount > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Total parcial: {fiber.unknownCount}{" "}
+                {fiber.unknownCount === 1 ? "alimento" : "alimentos"} sin dato.
+              </p>
+            )}
+          </div>
         </CardContent>
       </Card>
     </>
