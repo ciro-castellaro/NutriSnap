@@ -1,3 +1,5 @@
+import type { FoodSource } from "@/lib/foods/types";
+
 export type MealType = "breakfast" | "lunch" | "snack" | "dinner";
 
 export interface FoodItem {
@@ -8,7 +10,11 @@ export interface FoodItem {
   protein: number;
   carbs: number;
   fat: number;
+  /** Sin valor si no se conoce, que no es lo mismo que cero. */
+  fiber?: number | null;
   confidence: number;
+  /** De qué base salió el alimento. No está si se cargó a mano o con una foto. */
+  origin?: { source: FoodSource; fdcId: number | null };
 }
 
 export interface Meal {
