@@ -6,6 +6,7 @@ import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getPreparation } from "@/lib/foods/preparation";
 import type { CatalogFood } from "@/lib/foods/types";
 import { useFoodSearch } from "@/lib/foods/use-food-search";
 import { formatCalories } from "@/lib/nutrition/calculations";
@@ -170,12 +171,11 @@ export function FoodSearchStep({
 }
 
 function FoodName({ food }: { food: CatalogFood }) {
+  const detail = food.source === "custom" ? "Tuyo" : getPreparation(food);
   return (
     <span className="min-w-0">
-      <span className="line-clamp-2 break-words">{food.name}</span>
-      {food.source === "custom" && (
-        <span className="block text-xs text-muted-foreground">Tuyo</span>
-      )}
+      <span className="line-clamp-3 break-words">{food.name}</span>
+      {detail && <span className="block text-xs text-muted-foreground">{detail}</span>}
     </span>
   );
 }
