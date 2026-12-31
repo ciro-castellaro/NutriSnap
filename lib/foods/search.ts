@@ -133,7 +133,7 @@ const REDUCED_IN = /\b(?:baj|reducid)[oa]s? en ([a-z]+)/g;
 const OTHER_DISH = /, (?:con )?(?:ensalada|sandwich|sopa|guiso)\b[^,]*/g;
 
 /**
- * Comidas y marcas que USDA no tiene. Solo sirve la palabra exacta, que puede ser de un
+ * Comidas y marcas que USDA no tiene (el mate sale de TACO). Solo sirve la palabra exacta, que puede ser de un
  * alimento propio: "mate" traería "leche materna", y "tang", "tangerina".
  */
 const NOT_IN_USDA = new Set([
