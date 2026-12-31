@@ -16,7 +16,7 @@ self.addEventListener("activate", (event) => {
 });
 
 // Estrategia mínima: network-first para navegación, con fallback a una página
-// de "sin conexión" cacheada. No cachea datos ni rutas autenticadas.
+// de "sin conexión" cacheada. No cachea datos.
 self.addEventListener("fetch", (event) => {
   if (event.request.mode === "navigate") {
     event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE_URL)));
