@@ -7,13 +7,20 @@ const PAGES = ["/", "/meals", "/meals/new", "/meals/detail", "/settings"];
 const OFFLINE_URL = "/offline.html";
 
 const CACHE_PREFIX = "nutrisnap-offline-";
+const FALLBACK_CACHE = "nutrisnap-fallback";
 const LEGACY_CACHE_PREFIX = "nutrisnap-shell-";
 
 // Con una conexión que no responde conviene abrir la copia antes que esperar.
 const NETWORK_TIMEOUT_MS = 3000;
+// Que una descarga colgada no frene la instalación ni las copias siguientes.
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+// Pasado este tiempo, una copia sin terminar quedó abandonada.
+const ABANDONED_COPY_MS = 10 * 60_000;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(saveCopy());
+  // Solo la página de "sin conexión" es indispensable. Si la copia de la app no se
+  // puede guardar ahora, se vuelve a intentar al abrir una página.
+  event.waitUntil(saveFallback().then(() => saveCopy().catch(() => {})));
   self.skipWaiting();
 });
 
@@ -62,19 +69,26 @@ async function respondToNavigation(event, path) {
   try {
     return await network;
   } catch {
-    return (await matchCopy(OFFLINE_URL)) ?? Response.error();
+    return (
+      (await matchCopy(OFFLINE_URL)) ??
+      (await caches.match(OFFLINE_URL, { cacheName: FALLBACK_CACHE, ignoreVary: true })) ??
+      Response.error()
+    );
   }
 }
 
 // Navegación interna de Next: pide el contenido de la página (RSC), no el HTML.
 async function respondToRouter(request, path) {
   const network = fetch(request);
-  const response = await settleInTime(network);
+
+  // Nadie está esperando un prefetch: aunque tarde, sirve.
+  const isPrefetch = request.headers.has("Next-Router-Prefetch");
+  const response = isPrefetch ? await network.catch(() => null) : await settleInTime(network);
   if (response) return response;
 
-  // Los prefetch piden un fragmento de la página. Si fallan, al tocar el link Next
-  // pide la página entera, que es lo que está guardado.
-  if (request.headers.has("Next-Router-Prefetch")) return Response.error();
+  // Este prefetch pide un fragmento, que no está guardado. Si falla, al tocar el link
+  // Next pide la página entera, que sí está.
+  if (request.headers.has("Next-Router-Segment-Prefetch")) return network;
 
   return (await matchCopy(routerKey(path))) ?? network;
 }
@@ -114,23 +128,24 @@ function isCacheable(response) {
   return response.ok && response.type === "basic" && !response.redirected;
 }
 
-/** Nombre de la copia vigente: la última que terminó de guardarse. */
-async function currentCopy() {
-  const names = (await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX));
-  for (const name of names.reverse()) {
-    const cache = await caches.open(name);
+/** Copias de la más vieja a la más nueva, separadas según si terminaron de guardarse. */
+async function listCopies() {
+  const complete = [];
+  const incomplete = [];
+  for (const name of await caches.keys()) {
+    if (!name.startsWith(CACHE_PREFIX)) continue;
     // La página sin conexión se guarda al final: si está, la copia está completa.
-    if (await cache.match(OFFLINE_URL)) return name;
+    const isComplete = await caches.match(OFFLINE_URL, { cacheName: name, ignoreVary: true });
+    (isComplete ? complete : incomplete).push(name);
   }
-  return null;
+  return { complete, incomplete };
 }
 
 async function matchCopy(key) {
-  const name = await currentCopy();
-  if (!name) return null;
+  const cacheName = (await listCopies()).complete.at(-1);
+  if (!cacheName) return null;
 
-  const cache = await caches.open(name);
-  const response = await cache.match(key, { ignoreVary: true });
+  const response = await caches.match(key, { cacheName, ignoreVary: true });
   if (!response) return null;
 
   // Una respuesta nueva toma la URL del pedido (con su ?id=...) y no la guardada.
@@ -141,23 +156,30 @@ async function matchCopy(key) {
 /** Guarda una copia nueva si la página que llegó no es la que está guardada. */
 async function refreshCopy(path, response) {
   if (!PAGES.includes(path)) return;
-  const [latest, cached] = await Promise.all([response.text(), matchCopy(path)]);
-  if (cached && (await cached.text()) === latest) return;
-  await saveCopy();
+  const latest = await response.text();
+  await saveCopy(async () => {
+    const cached = await matchCopy(path);
+    return !cached || (await cached.text()) !== latest;
+  });
 }
 
-let saving = null;
+// Al actualizarse conviven dos service workers (el activo y el que se instala): el
+// lock evita que guarden a la vez. La condición se evalúa con el lock tomado, por si
+// el otro acaba de guardar esa misma versión.
+function saveCopy(isNeeded = async () => true) {
+  const save = async () => {
+    if (await isNeeded()) await downloadCopy();
+  };
+  return self.navigator.locks ? self.navigator.locks.request("nutrisnap-offline-copy", save) : save();
+}
 
-function saveCopy() {
-  saving ??= downloadCopy().finally(() => {
-    saving = null;
-  });
-  return saving;
+async function saveFallback() {
+  const { response } = await download(OFFLINE_URL, { cache: "no-store" });
+  const cache = await caches.open(FALLBACK_CACHE);
+  await cache.put(OFFLINE_URL, response);
 }
 
 async function downloadCopy() {
-  const previous = await currentCopy();
-
   // Se descarga todo antes de guardar: si algo falla queda la copia anterior.
   const entries = (await Promise.all(PAGES.map(downloadPage))).flat();
   const assets = new Set();
@@ -167,7 +189,7 @@ async function downloadCopy() {
   entries.push(...(await Promise.all([...assets].map((asset) => download(asset)))));
   const offline = await download(OFFLINE_URL, { cache: "no-store" });
 
-  const name = `${CACHE_PREFIX}${Date.now()}`;
+  const name = `${CACHE_PREFIX}${Date.now()}-${crypto.randomUUID()}`;
   const cache = await caches.open(name);
   try {
     await Promise.all(entries.map(({ key, response }) => cache.put(key, response)));
@@ -176,12 +198,19 @@ async function downloadCopy() {
     await caches.delete(name);
     throw error;
   }
+  await deleteOldCopies();
+}
 
-  const names = await caches.keys();
+// Conserva la copia vigente y la anterior. Donde no hay locks, otro worker puede estar
+// escribiendo la suya: una incompleta se borra solo si es vieja.
+async function deleteOldCopies() {
+  const { complete, incomplete } = await listCopies();
+  const abandoned = incomplete.filter((name) => {
+    const createdAt = parseInt(name.slice(CACHE_PREFIX.length), 10);
+    return Date.now() - createdAt > ABANDONED_COPY_MS;
+  });
   await Promise.all(
-    names
-      .filter((other) => other.startsWith(CACHE_PREFIX) && other !== name && other !== previous)
-      .map((other) => caches.delete(other))
+    [...complete.slice(0, -2), ...abandoned].map((name) => caches.delete(name))
   );
 }
 
@@ -199,7 +228,10 @@ async function downloadPage(path) {
 }
 
 async function download(key, options) {
-  const response = await fetch(key, options);
+  const response = await fetch(key, {
+    ...options,
+    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+  });
   if (!isCacheable(response)) throw new Error(`No se pudo guardar ${key}`);
   return { key, response };
 }
