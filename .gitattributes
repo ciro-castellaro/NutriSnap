@@ -1,0 +1,2 @@
+# The file name is a hash of its content: keep the bytes as they are
+/public/foods/*.json -text

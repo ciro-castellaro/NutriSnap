@@ -1,0 +1,52 @@
+// Traducciones al español (translations.json) y controles que se corren al armar la base.
+import fs from "node:fs";
+
+const FILE = new URL("./translations.json", import.meta.url);
+const ALIASES_FILE = new URL("./aliases.json", import.meta.url);
+
+/** { [FDC ID]: { en, es, aliases? } }. `en` es el nombre de USDA que se tradujo. */
+export const readTranslations = () => JSON.parse(fs.readFileSync(FILE, "utf8"));
+
+/** Agrega a un alimento los otros nombres que corresponden a las palabras del suyo. */
+export function createAliasFinder() {
+  const rules = Object.entries(JSON.parse(fs.readFileSync(ALIASES_FILE, "utf8"))).map(
+    ([term, aliases]) => ({ pattern: new RegExp(`(?<![\\p{L}])${term}(?![\\p{L}])`, "iu"), aliases })
+  );
+  return (name, own = []) => {
+    const found = rules.filter(({ pattern }) => pattern.test(name)).flatMap(({ aliases }) => aliases);
+    const lowerName = name.toLowerCase();
+    return [...new Set([...own, ...found])].filter((alias) => !lowerName.includes(alias.toLowerCase()));
+  };
+}
+
+const ENGLISH_WORDS =
+  /(?<![\p{L}'’&-])(with|without|and|or|the|of|from|raw|cooked|boiled|roasted|baked|fried|dried|dry|frozen|canned|fresh|fat|meat|skin|bone|lean|only|added|salt|sugar|sweetened|unsweetened|milk|cheese|bread|rice|beef|pork|chicken|turkey|fish|lamb|egg|eggs|beans|seeds|nuts|juice|water|sauce|soup|oil|flour|whole|white|brown|red|green|yellow|black|sweet|plain|flavored|cream|butter|cake|cookies|pie|apple|orange|corn|wheat|potato|potatoes|tomato|vegetables|fruit|made|prepared|ready|eaten|not|no added|drained|chopped|sliced|mix|powder|low|reduced|free)(?![\p{L}'’&-])/iu;
+
+// Cada regla compara el nombre de USDA con el traducido.
+const CHECKS = [
+  ["crudo", /\braw\b/i, /\bcrud[oa]s?\b/i],
+  ["cocido", /\bcooked\b(?! ham)/i, /\b(cocid|cocinad|cocci[oó]n)/i],
+  ["sin cocinar", /\buncooked\b/i, /\b(crud[oa]s?|sin cocinar|sin cocción)\b/i],
+  ["sin", /\b(without|no|unsalted|unsweetened|skinless|boneless|uncreamed)\b(?! name)/i, /\b(sin|no|ningún)\b/i],
+  ["con", /\bwith\b/i, /\b(con|al|a la|a las|y|en|de)\b/i],
+  ["seco", /\bdried\b/i, /\b(sec[oa]s?|desecad|deshidratad|en polvo|pasas?|orejones|secad)/i],
+  ["congelado", /\bfrozen\b(?! (yogurt|dessert|novelties|daiquiri|margarita|custard|dairy))/i, /\b(congelad|helad)/i],
+  ["enlatado", /\bcanned\b/i, /\b(enlatad|en lata|lata|en conserva|envasad)/i],
+];
+
+const numbers = (text) =>
+  (text.replaceAll(",", ".").match(/\d+(?:\.\d+)?|\.\d+/g) ?? []).map(Number).sort((a, b) => a - b).join(" ");
+
+/** Problemas de una traducción; vacío si no se detectó ninguno. */
+export function findProblems(en, es) {
+  const problems = CHECKS.filter(([, original, translated]) => original.test(en) && !translated.test(es)).map(
+    ([label]) => `falta "${label}"`
+  );
+  if (/\bcrud[oa]s?\b/i.test(es) && !/\b(raw|uncooked|unprepared|crudit)/i.test(en)) problems.push('sobra "crudo"');
+  if (/\bsin\b/i.test(es) && !/\b(without|no|not|non|free|un\w+|less|only|\w+less|plain|excluding|nonfat|0")\b/i.test(en))
+    problems.push('sobra "sin"');
+  if (numbers(en) !== numbers(es)) problems.push("no coinciden los números");
+  const english = es.replace(/\([^)]*\)/g, "").match(ENGLISH_WORDS);
+  if (english) problems.push(`quedó en inglés "${english[0]}"`);
+  return problems;
+}

@@ -64,7 +64,14 @@ const nextConfig: NextConfig = {
   // Se define en .env.local (no se commitea) para no hardcodear la IP en el repo.
   allowedDevOrigins: process.env.DEV_LAN_IP ? [process.env.DEV_LAN_IP] : undefined,
   async headers() {
-    return [{ source: "/(.*)", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/(.*)", headers: SECURITY_HEADERS },
+      {
+        // El nombre incluye un hash del contenido: nunca hace falta volver a pedirlo.
+        source: "/foods/:file",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ];
   },
 };
 
