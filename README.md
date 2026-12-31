@@ -53,12 +53,34 @@ The app has no AI keys of its own. To analyze photos, each user adds at least on
 * Providers with a saved key are tried in the order above; if one fails, the next one is used right away. If none could answer, those that failed temporarily (overloaded, timed out or over a per-minute limit) are retried up to 5 times, 5 seconds apart. Losing the connection between retries does not stop them. Invalid keys, daily usage limits and other permanent failures are not retried. For Gemini, retries alternate between its two models, and if one reaches its usage limit or is not available the other is used right away. Each request has a 60-second limit, and no new one starts after 3 minutes.
 * Models are constants in `lib/ai/providers/`. The browser can only call the origins listed in the Content-Security-Policy in `next.config.ts`; add the origin there when adding a provider.
 
+## Food Database
+
+The app ships with 13,291 foods from [USDA FoodData Central](https://fdc.nal.usda.gov/), with Spanish names and values per 100 g. The data is in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). Source: U.S. Department of Agriculture, Agricultural Research Service, FoodData Central.
+
+* Datasets: Foundation Foods (2026-10-29), SR Legacy (2018-04) and Survey Foods/FNDDS (2024-10-31). Branded Foods is not included.
+* Each food keeps its FDC ID and its original name. Foods without calories, protein, carbohydrates or fat are left out, and missing fiber stays empty: nothing is estimated. Fiber measured with AOAC 2011.25 is not used, because it is not comparable with the rest. When two datasets have the same food, one whole row is kept, preferring the one that reports fiber.
+* It is a static file, `public/foods/catalog-<hash>.json` (2 MB, about 440 KB compressed). The service worker saves it on the first visit and downloads it again only when its contents change; while a new version is slow to arrive, the saved one is used. It is separate from the user's data, so updating it never touches saved meals.
+
+To update it when USDA publishes a new version, or after editing a translation:
+
+```bash
+npm run foods:build
+```
+
+The script downloads the latest datasets to `scripts/foods/raw/` (not in Git; only the files that are missing), rebuilds the catalog and lists the foods that need a translation, the ones USDA renamed, the translations that look wrong and the foods that share a name but have different values (`-- --all` shows the full lists). Untranslated foods keep their English name.
+
+* `scripts/foods/translations.json`: Spanish name of each food by FDC ID. `en` is the USDA name it was translated from, and also finds the translation when USDA gives the food a new ID; `detail` (optional) is a USDA fact, without amounts, that sets the food apart from another with the same name (if there is none, the build adds a current figure such as the fat content); `aliases` (optional) adds search terms for that food. Names over 120 characters or repeated make the build fail.
+* `scripts/foods/aliases.json`: search terms added to every food whose name contains a word, such as `palta` → `aguacate`.
+
+In the app, `loadCatalog()` in `lib/foods/catalog.ts` returns the foods.
+
 ## Project Structure
 
 ```text
 app/            # routes (App Router): dashboard, meals, settings
 components/     # UI components (ui/, meals/, foods/, nutrition/, settings/, dashboard/)
-lib/            # business logic: ai/, images/, nutrition/, foods/, storage/ (IndexedDB)
+lib/            # business logic: ai/, foods/, images/, nutrition/, storage/ (IndexedDB)
+scripts/foods/  # builds the food database
 types/          # shared types
 ```
 
@@ -68,4 +90,5 @@ types/          # shared types
 npm run dev      # development server
 npm run build    # production build
 npm run lint     # ESLint
+npm run foods:build  # update the food database
 ```

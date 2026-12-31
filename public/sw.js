@@ -5,9 +5,15 @@
 // Todas las pantallas de la app. Al agregar una ruta hay que sumarla acá.
 const PAGES = ["/", "/meals", "/meals/new", "/meals/detail", "/settings"];
 const OFFLINE_URL = "/offline.html";
+// La base de alimentos. Lo actualiza scripts/foods/build.mjs: el nombre lleva un hash del
+// contenido, así que solo se descarga cuando cambian los datos.
+const FOODS_URL = "/foods/catalog-8b034ca6f9dd.json";
+
+const SAVE_FOODS = "save-foods";
 
 const CACHE_PREFIX = "nutrisnap-offline-";
 const FALLBACK_CACHE = "nutrisnap-fallback";
+const FOODS_CACHE = "nutrisnap-foods";
 const LEGACY_CACHE_PREFIX = "nutrisnap-shell-";
 
 // Con una conexión que no responde conviene abrir la copia antes que esperar.
@@ -28,12 +34,18 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       await self.clients.claim();
+      // En un evento aparte: esperar acá la descarga frenaría los pedidos de las páginas.
+      self.registration.active?.postMessage(SAVE_FOODS);
       const names = await caches.keys();
       await Promise.all(
         names.filter((name) => name.startsWith(LEGACY_CACHE_PREFIX)).map((name) => caches.delete(name))
       );
     })()
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data === SAVE_FOODS) event.waitUntil(saveFoods().catch(() => {}));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -49,6 +61,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(respondToRouter(request, normalizePath(url.pathname)));
   } else if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(respondToAsset(request));
+  } else if (url.pathname.startsWith("/foods/")) {
+    event.respondWith(respondToFoods(event));
   }
 });
 
@@ -59,6 +73,8 @@ async function respondToNavigation(event, path) {
   // también hay que enterarse de que se publicó una versión nueva.
   const copy = network.then((response) => (response.ok ? response.clone() : null));
   event.waitUntil(copy.then((response) => response && refreshCopy(path, response)).catch(() => {}));
+  // Por si no se pudo guardar al activarse. Si ya está, no descarga nada.
+  event.waitUntil(saveFoods().catch(() => {}));
 
   const response = await settleInTime(network);
   if (response) return response;
@@ -96,6 +112,51 @@ async function respondToRouter(request, path) {
 // busca en todas las copias por las pestañas que siguen abiertas con la anterior.
 async function respondToAsset(request) {
   return (await matchCache(request, { ignoreSearch: true })) ?? fetch(request);
+}
+
+// Una página de otra versión puede pedir una base que no está guardada: sin conexión, o si no
+// llega a tiempo, sirve la más nueva que haya. La página controla el formato al leerla.
+async function respondToFoods(event) {
+  const { request } = event;
+  const cached = await matchCache(request, { cacheName: FOODS_CACHE });
+  if (cached) return cached;
+
+  const latest = await matchLatestFoods();
+  // Sin ninguna guardada hay que esperar la descarga, tarde lo que tarde.
+  if (!latest) return fetch(request);
+
+  // Hasta tener el archivo entero: la descarga también se puede colgar a la mitad.
+  const network = fetch(request).then(async (response) => {
+    if (!response.ok) return response;
+    return new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers });
+  });
+  const response = await settleInTime(network);
+  return response?.ok || response?.status === 304 ? response : latest;
+}
+
+async function matchLatestFoods() {
+  try {
+    const cache = await caches.open(FOODS_CACHE);
+    const key = (await cache.keys()).at(-1);
+    return key && (await cache.match(key, { ignoreVary: true }));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Descarga la base de alimentos si no está guardada. Conserva también la anterior. */
+function saveFoods() {
+  const save = async () => {
+    const cache = await caches.open(FOODS_CACHE);
+    if (await cache.match(FOODS_URL, { ignoreVary: true })) return;
+    const { response } = await download(FOODS_URL);
+    // `put` termina cuando llegó todo el archivo: si se corta, no queda nada guardado.
+    await cache.put(FOODS_URL, response);
+    // En orden de llegada: la anterior la pueden pedir pestañas que siguen abiertas.
+    const keys = await cache.keys();
+    await Promise.all(keys.slice(0, -2).map((key) => cache.delete(key)));
+  };
+  return self.navigator.locks ? self.navigator.locks.request("nutrisnap-foods", save) : save();
 }
 
 /**
