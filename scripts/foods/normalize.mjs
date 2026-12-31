@@ -10,6 +10,7 @@ const CARBS = [1005];
 const FAT = [1004];
 // 2033 es la misma fibra total medida con un método más nuevo (AOAC 2011.25).
 const FIBER = [1079, 2033];
+const WATER = [1051];
 
 const STATE_WORDS =
   /^(raw|uncooked|unprepared|cooked|prepared|dry|dried|frozen|canned|fresh|boiled|braised|roasted|grilled|fried|baked|broiled|stewed|toasted)$/;
@@ -34,6 +35,7 @@ export function normalizeFood(raw, source) {
     ndb: raw.ndbNumber ? Number(raw.ndbNumber) : null,
     source,
     originalName: cleanName(raw.description),
+    water: read(WATER),
     values: [...values, fiber !== null && fiber < 0 ? null : fiber],
   };
 }
@@ -58,11 +60,12 @@ const only = (words, pattern) => words.filter((word) => pattern.test(word)).join
 
 /**
  * Saca los alimentos que ya están en una fuente preferida. `foods` viene ordenado por
- * preferencia. Crudo, cocido o preparado siempre cuentan como alimentos distintos.
+ * preferencia. Crudo, cocido o preparado siempre cuentan como alimentos distintos, y también
+ * los que se llaman igual pero tienen otros valores.
  * De dos iguales queda uno entero, sin mezclar valores: ver `pickBetter`.
  */
 export function removeDuplicates(foods) {
-  const kept = [];
+  const groups = [];
   const byWords = new Map();
   const byNdb = new Map();
   const duplicates = [];
@@ -70,44 +73,42 @@ export function removeDuplicates(foods) {
   for (const food of foods) {
     const words = toWords(food.originalName).sort();
     const key = words.join(" ");
-    const sameWords = byWords.get(key);
-    const sameNdb = food.ndb === null ? undefined : byNdb.get(food.ndb);
+    const group = [
+      ...(byWords.get(key) ?? []).filter(({ best }) => isSameName(best.originalName, food.originalName)),
+      ...(byNdb.get(food.ndb) ?? []).filter(({ best }) =>
+        isSameWording(words, toWords(best.originalName).sort())
+      ),
+    ].find(({ best }) => hasSimilarValues(best, food));
 
-    let original;
-    // Las mismas palabras en otro orden ("Apples, raw, fuji" y "Apples, fuji, raw"). Con un
-    // "con" o "sin" el orden cambia el sentido: ahí tienen que coincidir los segmentos.
-    if (
-      sameWords &&
-      (!only(words, LINK_WORDS) || toSegments(food.originalName) === toSegments(sameWords.originalName))
-    ) {
-      original = sameWords;
-    } else if (sameNdb && isSameWording(words, toWords(sameNdb.originalName).sort())) {
-      original = sameNdb;
+    if (group) {
+      const previous = group.best;
+      group.best = pickBetter(previous, food);
+      duplicates.push({ food: group.best === food ? previous : food, original: group.best });
+      if (group.best !== food) continue;
     }
-
-    if (original) {
-      const better = pickBetter(original, food);
-      duplicates.push(better === food ? { food: original, original: food } : { food, original });
-      if (better === food) {
-        kept[kept.indexOf(original)] = food;
-        for (const index of [byWords, byNdb]) {
-          for (const [id, indexed] of index) if (indexed === original) index.set(id, food);
-        }
-        if (!byWords.has(key)) byWords.set(key, food);
-        if (food.ndb !== null && !byNdb.has(food.ndb)) byNdb.set(food.ndb, food);
-      }
-      continue;
-    }
-    kept.push(food);
-    if (!sameWords) byWords.set(key, food);
-    if (food.ndb !== null && !sameNdb) byNdb.set(food.ndb, food);
+    const target = group ?? { best: food };
+    if (!group) groups.push(target);
+    addTo(byWords, key, target);
+    if (food.ndb !== null) addTo(byNdb, food.ndb, target);
   }
-  return { kept, duplicates };
+  return { kept: groups.map(({ best }) => best), duplicates };
 }
 
-/** El de la fuente preferida, salvo que solo el otro informe la fibra. */
-const pickBetter = (preferred, other) =>
-  preferred.values[4] === null && other.values[4] !== null ? other : preferred;
+function addTo(index, key, group) {
+  const groups = index.get(key) ?? index.set(key, []).get(key);
+  if (!groups.includes(group)) groups.push(group);
+}
+
+// Las mismas palabras en otro orden ("Apples, raw, fuji" y "Apples, fuji, raw"). Con un
+// "con" o "sin" el orden cambia el sentido: ahí tienen que coincidir los segmentos.
+const isSameName = (a, b) => !only(toWords(a), LINK_WORDS) || toSegments(a) === toSegments(b);
+
+/** El que informa la fibra; si no, el de la fuente preferida o el más nuevo de la misma. */
+function pickBetter(preferred, other) {
+  const hasFiber = (food) => food.values[4] !== null;
+  if (hasFiber(preferred) !== hasFiber(other)) return hasFiber(preferred) ? preferred : other;
+  return other.source === preferred.source && other.fdcId > preferred.fdcId ? other : preferred;
+}
 
 /** Diferencias chicas, de medición o de método: 10 kcal (o el 6%) y 2,5 g de cada macro. */
 const hasSimilarValues = (a, b) =>
@@ -118,7 +119,8 @@ const hasSimilarValues = (a, b) =>
 
 /**
  * USDA llama distinto al mismo alimento en cada fuente ("Catsup" y "Ketchup"): si coinciden el
- * nombre en español y los valores, queda uno. Si los valores difieren no se unen y se informan.
+ * nombre en español y los valores, queda uno. Si los valores difieren quedan todos, y el nombre
+ * dice en qué se distinguen.
  */
 export function mergeSameNames(foods) {
   const groups = new Map();
@@ -133,8 +135,36 @@ export function mergeSameNames(foods) {
   return {
     kept: foods.filter((food) => kept.has(food)),
     merged: foods.filter((food) => !kept.has(food)),
-    conflicts: [...groups.values()].filter((group) => group.length > 1),
+    sameName: [...groups.values()].filter((group) => group.length > 1),
   };
+}
+
+const DETAILS = [
+  { read: (food) => food.values[3], write: (value) => `${value}% de grasa` },
+  { read: (food) => food.water, write: (value) => `${value}% de agua` },
+  { read: (food) => food.values[2], write: (value) => `${value}% de carbohidratos` },
+  { read: (food) => food.values[1], write: (value) => `${value}% de proteínas` },
+];
+
+/**
+ * El dato que más separa a alimentos que se llaman igual, uno por alimento. Sale de los valores
+ * de USDA que se están publicando, así no queda viejo cuando cambian. Si la composición es la
+ * misma, solo las calorías los distinguen.
+ */
+export function describeDifference(foods) {
+  let best = null;
+  for (const { read, write } of DETAILS) {
+    const amounts = foods.map(read);
+    if (amounts.includes(null)) continue;
+    const rounded = amounts.map(Math.round);
+    // "90% magra / 10% grasa, 13% de grasa" confundiría.
+    if (/% (de )?grasa/.test(foods[0].name) && write === DETAILS[0].write) continue;
+    const sorted = amounts.toSorted((a, b) => a - b);
+    const gap = Math.min(...sorted.slice(1).map((amount, index) => amount - sorted[index]));
+    if (gap < 1 || new Set(rounded).size < rounded.length) continue;
+    if (!best || gap > best.gap) best = { gap, details: rounded.map(write) };
+  }
+  return best?.details ?? foods.map((food) => `${Math.round(food.values[0])} kcal cada 100 g`);
 }
 
 // El número NDB no alcanza: USDA a veces lo repite en otra variedad del mismo alimento.

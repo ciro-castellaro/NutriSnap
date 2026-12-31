@@ -8,7 +8,8 @@ const toKey = (name) => name.toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
  * Lee { [FDC ID]: { en, es, detail?, aliases? } }. `en` es el nombre de USDA que se tradujo y
- * `detail` un dato de USDA que distingue al alimento de otro con el mismo nombre.
+ * `detail` un dato de USDA que lo distingue de otro con el mismo nombre. No lleva cantidades,
+ * que cambian con cada versión: las agrega el armado (`describeDifference`).
  */
 export function createTranslator() {
   const byId = JSON.parse(fs.readFileSync(FILE, "utf8"));
@@ -99,7 +100,8 @@ export function findProblems(en, es) {
     if (translated.test(es) && !original.test(en)) problems.push(`sobra "${label}"`);
   if (/\bsin\b/i.test(es.replace(/\([^)]*\)/g, "")) && !/\b(without|no|not|non|free|un\w+|less|only|NFS|NS|calorie|\w+less|excluding|non\w+|off|removed|pitted|crude|trimmed|low calorie|hulled|dehulled|debranned|seeded|cider|pone|batter or dough)\b/i.test(en))
     problems.push('sobra "sin"');
-  if (numbers(en) !== numbers(es)) problems.push("no coinciden los números");
+  // Sin grasa externa ya dice que es 0".
+  if (numbers(en.replace(/trimmed to 0" fat/i, "")) !== numbers(es)) problems.push("no coinciden los números");
   const english = es.replace(/\([^)]*\)/g, "").replace(KEPT_IN_ENGLISH, "").match(ENGLISH_WORDS);
   if (english) problems.push(`quedó en inglés "${english[0]}"`);
   return problems;
