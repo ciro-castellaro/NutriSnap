@@ -28,8 +28,9 @@ const TYPO_FACTOR = 0.4;
 
 const EXTRA_WORD_PENALTY = 4;
 const MAX_LENGTH_PENALTY = 32;
-const CUSTOM_BONUS = 40;
-const EVERYDAY_BONUS = 20;
+const BABY_FOOD_PENALTY = 30;
+const CUSTOM_BONUS = 50;
+const EVERYDAY_BONUS = 30;
 /** Ordena entre sí los de todos los días sin pesar más que las palabras que coinciden. */
 const EVERYDAY_RANK_BONUS = 15;
 
@@ -121,7 +122,11 @@ class FoodIndex {
       if (current === undefined || EXACT_SCORE[field] > EXACT_SCORE[current]) fields.set(word, field);
     };
 
-    nameWords.forEach((word, i) => addWord(word, i === 0 ? FIELD.nameStart : FIELD.name));
+    nameWords.forEach((word, i) => {
+      // "sin sal" no es sal: se encuentra, pero después de los que sí la tienen en el nombre.
+      if (nameWords[i - 1] === "sin") addWord(word, FIELD.original);
+      else addWord(word, i === 0 ? FIELD.nameStart : FIELD.name);
+    });
     for (const alias of food.aliases) {
       const words = withoutStopWords(toWords(alias));
       for (const word of words) addWord(word, words.length === 1 ? FIELD.wholeAlias : FIELD.alias);
@@ -213,7 +218,8 @@ function getBaseScore(food: CatalogFood, nameWordCount: number): number {
   if (food.source === "custom") return CUSTOM_BONUS;
   const everydayRank = getEverydayRank(food.originalName);
   if (everydayRank !== null) return EVERYDAY_BONUS + everydayRank * EVERYDAY_RANK_BONUS;
-  return -Math.min((nameWordCount - 1) * EXTRA_WORD_PENALTY, MAX_LENGTH_PENALTY);
+  const lengthPenalty = Math.min((nameWordCount - 1) * EXTRA_WORD_PENALTY, MAX_LENGTH_PENALTY);
+  return -lengthPenalty - (/bebé|infantil/i.test(food.name) ? BABY_FOOD_PENALTY : 0);
 }
 
 function getMaxTypos(word: string): number {
