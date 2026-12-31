@@ -40,8 +40,9 @@ export function AiKeysSection() {
       </Card>
 
       <p className="text-xs text-muted-foreground">
-        Tus claves se guardan solo en este dispositivo. Cada foto que analizás se envía
-        directamente al proveedor que elegiste, que la procesa según sus propias condiciones.
+        Tus claves se guardan solo en este dispositivo. Las fotos que analizás se envían
+        directamente a los proveedores que configuraste, que las procesan según sus propias
+        condiciones.
       </p>
     </section>
   );
