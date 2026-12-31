@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { PhotoCaptureStep } from "@/components/meals/photo-capture-step";
 import { MissingKeyStep } from "@/components/meals/missing-key-step";
@@ -21,12 +21,22 @@ type Step = "capture" | "analyzing" | "failed" | "review";
 type Photo = { file: File; url: string };
 
 export default function NewMealPage() {
+  return (
+    <Suspense>
+      <NewMeal />
+    </Suspense>
+  );
+}
+
+function NewMeal() {
   const router = useRouter();
+  // Permite entrar directo a la carga a mano, sin pasar por la foto.
+  const startsManual = useSearchParams().get("manual") === "1";
   const keys = useAiKeys();
-  const [step, setStep] = useState<Step>("capture");
+  const [step, setStep] = useState<Step>(startsManual ? "review" : "capture");
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [analysisError, setAnalysisError] = useState("");
-  const [source, setSource] = useState<"photo" | "manual">("photo");
+  const [source, setSource] = useState<"photo" | "manual">(startsManual ? "manual" : "photo");
   const [foods, setFoods] = useState<FoodItem[]>([]);
   const [mealType, setMealType] = useState<MealType>(() => inferMealType());
   const [saving, setSaving] = useState(false);

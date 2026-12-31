@@ -54,7 +54,6 @@ export function MealEditForm({ meal, onSaved }: MealEditFormProps) {
 
       <Button
         size="lg"
-        className="h-14 text-base"
         onClick={handleSave}
         disabled={foods.length === 0 || saving}
       >

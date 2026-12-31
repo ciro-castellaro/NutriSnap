@@ -12,7 +12,7 @@ export function GoalsSettings() {
   if (goal.status === "loading") {
     return (
       <div role="status" aria-label="Cargando" className="flex flex-col gap-4">
-        <Skeleton className="h-68 rounded-xl" />
+        <Skeleton className="h-86 rounded-xl" />
         <Skeleton className="h-14" />
       </div>
     );

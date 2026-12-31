@@ -78,9 +78,9 @@ export function DataSection({ onGoalsReplaced }: DataSectionProps) {
   }
 
   return (
-    <section id="tus-datos" className="flex scroll-mt-20 flex-col gap-4 pb-6">
+    <section id="tus-datos" className="flex scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] flex-col gap-4">
       <div>
-        <h2 className="text-xl font-semibold">Tus datos</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Tus datos</h2>
         <p className="text-sm text-muted-foreground">
           Tus comidas y objetivos están solo en este dispositivo. Si lo perdés o se borran los
           datos del navegador, se pierden. Para protegerlos, instalá la app en la pantalla de
@@ -92,8 +92,6 @@ export function DataSection({ onGoalsReplaced }: DataSectionProps) {
         <CardContent className="flex flex-col gap-3">
           <Button
             variant="outline"
-            size="lg"
-            className="h-11"
             disabled={busy !== null}
             onClick={handleExport}
           >
@@ -102,8 +100,6 @@ export function DataSection({ onGoalsReplaced }: DataSectionProps) {
           </Button>
           <Button
             variant="outline"
-            size="lg"
-            className="h-11"
             disabled={busy !== null}
             onClick={() => fileInput.current?.click()}
           >

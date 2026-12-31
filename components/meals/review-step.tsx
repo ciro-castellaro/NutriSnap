@@ -40,9 +40,9 @@ export function ReviewStep({
   const { title, description } = COPY[source];
 
   return (
-    <div className="flex flex-1 flex-col gap-4 px-4 pb-6 pt-4">
+    <div className="flex flex-1 flex-col gap-4 px-4 pt-5">
       <div>
-        <h1 className="text-xl font-semibold">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
 
@@ -55,7 +55,6 @@ export function ReviewStep({
 
       <Button
         size="lg"
-        className="h-14 text-base"
         onClick={onSave}
         disabled={foods.length === 0 || saving}
       >

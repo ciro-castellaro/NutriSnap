@@ -2,6 +2,8 @@
 
 import { AddFoodDialog } from "@/components/meals/add-food-dialog";
 import { FoodCard } from "@/components/meals/food-card";
+import { MacroDot } from "@/components/nutrition/macro-dot";
+import { MACROS } from "@/components/nutrition/macros";
 import { Card, CardContent } from "@/components/ui/card";
 import { sumFoodTotals } from "@/lib/nutrition/calculations";
 import { cn } from "@/lib/utils";
@@ -43,10 +45,10 @@ export function MealFoodsEditor({
             aria-pressed={mealType === type}
             onClick={() => onMealTypeChange(type)}
             className={cn(
-              "h-11 flex-1 rounded-lg border px-1 text-xs font-medium transition-colors",
+              "h-11 flex-1 rounded-xl border px-1 text-xs font-medium outline-none transition-[color,background-color,border-color,scale] focus-visible:ring-3 focus-visible:ring-ring/60 active:scale-[0.97]",
               mealType === type
                 ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-background text-muted-foreground"
+                : "border-input bg-card text-muted-foreground"
             )}
           >
             {MEAL_TYPE_LABELS[type]}
@@ -66,7 +68,7 @@ export function MealFoodsEditor({
           ))}
         </div>
       ) : (
-        <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+        <p className="rounded-xl border border-dashed border-input px-4 py-8 text-center text-sm text-muted-foreground">
           Agregá al menos un alimento para poder guardar la comida.
         </p>
       )}
@@ -77,17 +79,26 @@ export function MealFoodsEditor({
       />
 
       <Card>
-        <CardContent className="flex flex-col gap-1">
+        <CardContent className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="font-medium">Total</span>
-            <span className="text-lg font-semibold tabular-nums">
-              {Math.round(totals.calories)} kcal
+            <span className="text-xl font-semibold tabular-nums">
+              {Math.round(totals.calories).toLocaleString("es-AR")} kcal
             </span>
           </div>
-          <p className="text-sm text-muted-foreground">
-            P {Math.round(totals.protein)} g · C {Math.round(totals.carbs)} g · G{" "}
-            {Math.round(totals.fat)} g
-          </p>
+          <dl className="flex justify-between gap-2 border-t pt-3">
+            {MACROS.map(({ key, label, color }) => (
+              <div key={key}>
+                <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <MacroDot color={color} />
+                  {label}
+                </dt>
+                <dd className="font-medium tabular-nums">
+                  {Math.round(totals[key]).toLocaleString("es-AR")} g
+                </dd>
+              </div>
+            ))}
+          </dl>
         </CardContent>
       </Card>
     </>

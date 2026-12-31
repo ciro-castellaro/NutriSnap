@@ -5,30 +5,42 @@ import { usePathname } from "next/navigation";
 import { Home, History, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// Registrar una comida (/meals/new) no pertenece a ninguna sección.
 const NAV_ITEMS = [
-  { href: "/", label: "Hoy", icon: Home },
-  { href: "/meals", label: "Historial", icon: History },
-  { href: "/settings", label: "Ajustes", icon: Settings },
-] as const;
+  { href: "/", label: "Hoy", icon: Home, paths: ["/"] },
+  { href: "/meals", label: "Historial", icon: History, paths: ["/meals", "/meals/detail"] },
+  { href: "/settings", label: "Ajustes", icon: Settings, paths: ["/settings"] },
+];
 
 export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 border-t bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80">
-      <div className="mx-auto flex max-w-md items-stretch justify-around">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+    <nav
+      aria-label="Principal"
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)]"
+    >
+      <div className="mx-auto flex h-16 max-w-md items-stretch">
+        {NAV_ITEMS.map(({ href, label, icon: Icon, paths }) => {
+          const active = paths.includes(pathname);
           return (
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex flex-1 flex-col items-center gap-1 py-3 text-xs font-medium transition-colors",
-                active ? "text-primary" : "text-muted-foreground"
+                "group flex flex-1 flex-col items-center justify-center gap-1 text-xs outline-none transition-colors",
+                active ? "font-semibold text-primary" : "font-medium text-muted-foreground"
               )}
             >
-              <Icon className="size-5" />
+              <span
+                className={cn(
+                  "flex h-7 w-14 items-center justify-center rounded-full transition-[background-color,scale] group-focus-visible:ring-3 group-focus-visible:ring-ring group-active:scale-95",
+                  active && "bg-accent"
+                )}
+              >
+                <Icon aria-hidden="true" className="size-5" />
+              </span>
               {label}
             </Link>
           );

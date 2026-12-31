@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { isValidKeyFormat, removeAiKey, saveAiKey, useAiKeys } from "@/lib/ai/keys";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/ai/providers/info";
 
@@ -18,9 +19,9 @@ export function AiKeysSection() {
   const keys = useAiKeys();
 
   return (
-    <section id="ai-keys" className="flex scroll-mt-20 flex-col gap-4">
+    <section id="ai-keys" className="flex scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] flex-col gap-4">
       <div>
-        <h2 className="text-xl font-semibold">Claves de IA</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Claves de IA</h2>
         <p className="text-sm text-muted-foreground">
           Las fotos se analizan con tu propia clave. Con una sola alcanza y Gemini es la más
           simple de conseguir. Si cargás varias, se usa la siguiente cuando una falla.
@@ -89,13 +90,13 @@ function ProviderKey({ provider, configured }: ProviderKeyProps) {
   }
 
   return (
-    <div className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
+    <div className="flex flex-col gap-2 pt-4 pb-1 first:pt-0 last:pb-0">
       <div className="flex min-h-5 items-center gap-2">
         <Label htmlFor={configured && !replacing ? undefined : inputId}>{provider.name}</Label>
         {provider.id === "gemini" && <Badge variant="secondary">Recomendada</Badge>}
         {configured && (
           <Badge variant="outline" className="ml-auto">
-            <Check />
+            <Check className="text-primary" />
             Configurada
           </Badge>
         )}
@@ -105,7 +106,6 @@ function ProviderKey({ provider, configured }: ProviderKeyProps) {
         <div className="flex gap-2">
           <Button
             variant="outline"
-            size="lg"
             className="flex-1"
             aria-label={`Reemplazar la clave de ${provider.name}`}
             onClick={() => setReplacing(true)}
@@ -114,7 +114,6 @@ function ProviderKey({ provider, configured }: ProviderKeyProps) {
           </Button>
           <Button
             variant="destructive"
-            size="lg"
             className="flex-1"
             aria-label={`Quitar la clave de ${provider.name}`}
             onClick={handleRemove}
@@ -124,12 +123,12 @@ function ProviderKey({ provider, configured }: ProviderKeyProps) {
         </div>
       ) : (
         // El input no lleva "name" para que la clave nunca viaje en un envío nativo del form.
-        <form onSubmit={handleSubmit} className="flex gap-2">
+        <form onSubmit={handleSubmit} className="flex flex-wrap gap-2">
           <Input
             id={inputId}
             type="password"
-            className="h-9 flex-1"
-            placeholder={replacing ? "Pegá la clave nueva" : "Pegá tu clave"}
+            className={replacing ? "basis-full" : "flex-1"}
+            placeholder={replacing ? "Clave nueva" : "Pegá tu clave"}
             // No es una contraseña del usuario: que ni el navegador ni los gestores la
             // autocompleten u ofrezcan guardarla.
             autoComplete="new-password"
@@ -144,11 +143,11 @@ function ProviderKey({ provider, configured }: ProviderKeyProps) {
             value={value}
             onChange={(event) => setValue(event.target.value)}
           />
-          <Button type="submit" size="lg" disabled={!value.trim()}>
+          <Button type="submit" className={cn(replacing && "flex-1")} disabled={!value.trim()}>
             Guardar
           </Button>
           {replacing && (
-            <Button type="button" variant="ghost" size="lg" onClick={closeForm}>
+            <Button type="button" variant="outline" className="flex-1" onClick={closeForm}>
               Cancelar
             </Button>
           )}
@@ -159,7 +158,7 @@ function ProviderKey({ provider, configured }: ProviderKeyProps) {
         href={provider.keyUrl}
         target="_blank"
         rel="noreferrer"
-        className="inline-flex w-fit items-center gap-1 py-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        className="inline-flex w-fit items-center min-h-11 gap-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
       >
         Conseguir una clave de {provider.name}
         <ExternalLink className="size-3" />

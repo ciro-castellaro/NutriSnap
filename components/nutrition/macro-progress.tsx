@@ -2,33 +2,29 @@ import { Progress } from "@/components/ui/progress";
 import { progressPercent } from "@/lib/nutrition/calculations";
 
 interface MacroProgressProps {
-  emoji: string;
   label: string;
+  /** Clase de fondo con el color del macro. */
+  color: string;
   current: number;
   target: number;
-  unit?: string;
 }
 
-export function MacroProgress({
-  emoji,
-  label,
-  current,
-  target,
-  unit = "g",
-}: MacroProgressProps) {
-  const percent = progressPercent(current, target);
+export function MacroProgress({ label, color, current, target }: MacroProgressProps) {
+  const consumed = Math.round(current).toLocaleString("es-AR");
+  const goal = target.toLocaleString("es-AR");
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between text-sm">
-        <span className="font-medium">
-          {emoji} {label}
-        </span>
-        <span className="text-muted-foreground">
-          {Math.round(current)} / {Math.round(target)} {unit}
-        </span>
-      </div>
-      <Progress value={percent} />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <Progress
+        value={progressPercent(current, target)}
+        indicatorClassName={color}
+        aria-label={label}
+        getAriaValueText={() => `${consumed} de ${goal} g`}
+      />
+      <span className="text-xs text-muted-foreground tabular-nums">
+        <span className="text-base font-semibold text-foreground">{consumed}</span> / {goal} g
+      </span>
     </div>
   );
 }

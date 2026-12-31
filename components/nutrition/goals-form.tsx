@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
+import { MacroDot } from "@/components/nutrition/macro-dot";
+import { MACROS } from "@/components/nutrition/macros";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,28 +31,43 @@ export function GoalsForm({ goal }: { goal: NutritionGoal }) {
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <Card>
         <CardContent className="flex flex-col gap-4">
-          <div>
-            <Label className="text-xs text-muted-foreground">Calorías (kcal)</Label>
-            <Input type="number" inputMode="decimal" name="calories" defaultValue={goal.calories} />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">🥩 Proteínas (g)</Label>
-            <Input type="number" inputMode="decimal" name="protein" defaultValue={goal.protein} />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">🍚 Carbohidratos (g)</Label>
-            <Input type="number" inputMode="decimal" name="carbs" defaultValue={goal.carbs} />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">🥑 Grasas (g)</Label>
-            <Input type="number" inputMode="decimal" name="fat" defaultValue={goal.fat} />
-          </div>
+          <GoalField name="calories" label="Calorías (kcal)" value={goal.calories} />
+          {MACROS.map(({ key, label, color }) => (
+            <GoalField
+              key={key}
+              name={key}
+              label={
+                <>
+                  <MacroDot color={color} />
+                  {label} (g)
+                </>
+              }
+              value={goal[key]}
+            />
+          ))}
         </CardContent>
       </Card>
 
-      <Button type="submit" size="lg" className="h-14 text-base" disabled={saving}>
+      <Button type="submit" size="lg" disabled={saving}>
         {saving ? "Guardando..." : "Guardar objetivos"}
       </Button>
     </form>
+  );
+}
+
+interface GoalFieldProps {
+  name: keyof NutritionGoal;
+  label: React.ReactNode;
+  value: number;
+}
+
+function GoalField({ name, label, value }: GoalFieldProps) {
+  const id = useId();
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type="number" inputMode="decimal" name={name} defaultValue={value} />
+    </div>
   );
 }

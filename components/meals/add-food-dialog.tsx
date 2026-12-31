@@ -112,7 +112,6 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
             </Label>
             <Input
               id={nameId}
-              className="h-11"
               value={form.name}
               maxLength={MAX_FOOD_NAME_LENGTH}
               onChange={(e) => {
@@ -139,12 +138,10 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
           </div>
 
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" className="h-11" />}>
+            <DialogClose render={<Button type="button" variant="outline" />}>
               Cancelar
             </DialogClose>
-            <Button type="submit" className="h-11">
-              Agregar
-            </Button>
+            <Button type="submit">Agregar</Button>
           </DialogFooter>
         </form>
       </DialogContent>
