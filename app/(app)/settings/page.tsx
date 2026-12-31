@@ -1,5 +1,4 @@
-import { GoalsSettings } from "@/components/nutrition/goals-settings";
-import { AiKeysSection } from "@/components/settings/ai-keys-section";
+import { SettingsSections } from "@/components/settings/settings-sections";
 
 export default function SettingsPage() {
   return (
@@ -11,9 +10,7 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <GoalsSettings />
-
-      <AiKeysSection />
+      <SettingsSections />
     </main>
   );
 }

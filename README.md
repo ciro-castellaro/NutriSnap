@@ -27,7 +27,9 @@ Open http://localhost:3000.
 
 Meals and nutrition goals are stored in the browser's IndexedDB, only on the device where you saved them:
 
-* Clearing the browser's site data deletes them permanently. There is no backup.
+* Clearing the browser's site data deletes them permanently, and iOS may do it on its own for sites that go unused and are not on the home screen.
+* The settings page exports them to a JSON file and imports it back. Importing adds the missing meals, keeps the existing ones, and replaces the goals only if you choose to. AI keys are never included.
+* On iOS the home screen app has its own storage and starts empty: export from the browser first, then import the file in the installed app.
 * They are not synced between devices, or between browsers on the same device.
 * After the first save the app asks the browser to keep the data even when the device is low on space. The browser may decline.
 

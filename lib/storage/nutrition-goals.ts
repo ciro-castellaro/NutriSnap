@@ -6,7 +6,7 @@ import {
 } from "@/lib/storage/database";
 import { DEFAULT_NUTRITION_GOAL, type NutritionGoal } from "@/types/nutrition";
 
-const CURRENT_GOAL_KEY = "current";
+export const CURRENT_GOAL_KEY = "current";
 
 export async function getGoal(): Promise<NutritionGoal> {
   const goal = await withStore(GOALS_STORE, "readonly", (store) =>
