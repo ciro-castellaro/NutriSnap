@@ -5,10 +5,10 @@ import { forEachInSlices } from "@/lib/foods/slices";
 import type { CatalogFood } from "@/lib/foods/types";
 
 /**
- * Qué tan bien responde a lo escrito: tiene todas las palabras, las tiene suponiendo un
- * error de tipeo, o tiene solo algunas.
+ * Qué tan bien responde a lo escrito: tiene todas las palabras, o es lo más parecido (le
+ * faltan algunas, o las tiene suponiendo un error de tipeo).
  */
-export type MatchQuality = "full" | "typo" | "partial";
+export type MatchQuality = "full" | "closest";
 
 export interface FoodMatches {
   quality: MatchQuality;
@@ -20,7 +20,6 @@ export interface FoodMatches {
 export type FoodSearch = (query: string, limit: number) => FoodMatches;
 
 const NO_MATCHES: FoodMatches = { quality: "full", matches: [] };
-const QUALITIES: MatchQuality[] = ["full", "typo", "partial"];
 
 const NAME_START_SCORE = 100;
 const NAME_SCORE = 60;
@@ -33,7 +32,7 @@ const PREFIX_FACTOR = 0.6;
 /** Y mucho menos si también es una palabra entera: "sal" no es el comienzo de "salchicha". */
 const WHOLE_WORD_PREFIX_FACTOR = 0.2;
 const TYPO_FACTOR = 0.4;
-/** Con coincidencias parciales, tener más palabras pesa más que cualquier otra cosa. */
+/** En lo más parecido, tener más palabras pesa más que cualquier otra cosa. */
 const PARTIAL_WORD_BONUS = 200;
 
 /** Escribir el nombre completo de un alimento siempre lo trae primero. */
@@ -65,10 +64,28 @@ const EQUIVALENTS = new Map<string, Array<[word: string, factor: number]>>([
   ["plancha", [["parrilla", 0.9], ["grill", 0.9]]],
   ["parrilla", [["grill", 0.9], ["plancha", 0.9]]],
   ["horno", [["asado", 0.8]]],
-  ["hervid", [["cocido", 0.8]]],
+  ["hervid", [["guisado", 0.8], ["cocido", 0.7]]],
   ["milanesa", [["rebozado", 0.7], ["empanado", 0.7]]],
   ["sin azucar", [["diet", 0.9], ["sin endulzar", 0.9]]],
 ]);
+
+/** Lo que dice "hervido" va antes que lo que solo dice "cocido", por largo que sea su nombre. */
+const BOILED_FACTOR = 3;
+/** Un alimento "cocido, asado" no es hervido. */
+const DRY_COOKING = ["asado", "frito", "parrilla", "grill", "plancha", "horno", "rebozado", "spiedo", "revuelto"];
+
+/** Adjetivos que cambian de género. Los participios ("asado", "hervido") se reconocen solos. */
+const ADJECTIVES = new RegExp(
+  "^(amarill|baj|blanc|bland|caser|complet|cremos|crud|dur|enter|espes|fin|fresc|frit|grieg|" +
+    "grues|integr|italian|larg|livian|magr|mexican|negr|oscur|roj|rubi|sec|suiz|vegetarian)[oa]$"
+);
+
+/** Otras formas de escribir lo mismo que en el catálogo. */
+const PHRASES: Array<[RegExp, string]> = [
+  [/\ben latas?\b/g, "enlatado"],
+  [/\bsin t\.?a\.?c\.?c\b/g, "sin gluten"],
+  [/\bmedias? lunas?\b/g, "medialuna"],
+];
 
 /**
  * Comidas de acá que USDA no tiene. Solo sirve la palabra exacta, que puede ser de un
@@ -89,6 +106,10 @@ export function normalizeText(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+function replacePhrases(text: string): string {
+  return PHRASES.reduce((result, [phrase, word]) => result.replace(phrase, word), text);
+}
+
 /** Para comparar nombres enteros sin que importen tildes, mayúsculas ni signos. */
 function toKey(text: string): string {
   return (normalizeText(text).match(/[a-z0-9%]+/g) ?? []).join(" ");
@@ -100,9 +121,7 @@ function toKey(text: string): string {
  */
 function toWords(text: string): string[] {
   const all =
-    normalizeText(text)
-      .replace(/\ben latas?\b/g, "enlatado")
-      .match(/\d+(?:[.,]\d+)?%|[a-z0-9]+/g) ?? [];
+    replacePhrases(normalizeText(text)).match(/\d+(?:[.,]\d+)?%|[a-z0-9]+/g) ?? [];
   const meaningful = all.filter((word) => !STOP_WORDS.has(word));
   const words: string[] = [];
   for (let i = 0; i < meaningful.length; i++) {
@@ -129,16 +148,15 @@ function toQueryWords(text: string): string[] {
 }
 
 /**
- * Iguala singular y plural ("panes" y "pan", "nueces" y "nuez") y el género de los
- * participios ("asada" y "asado"). "Empanada" no: no es lo mismo que "empanado".
+ * Iguala singular y plural ("panes" y "pan", "nueces" y "nuez") y el género ("asada" y
+ * "asado", "negra" y "negro"). "Empanada" no: no es lo mismo que "empanado".
  */
 function toStem(word: string): string {
   if (/\d/.test(word) || word.length < 3) return word;
   let stem = word;
   if (stem.length > 3) stem = stem.replace(/s$/, "");
-  if (/(ad|id|crud|frit)[oa]$/.test(stem) && stem.length > 4 && stem !== "empanada") {
-    return stem.slice(0, -1);
-  }
+  const isParticiple = stem.length > 4 && /[ai]d[oa]$/.test(stem) && stem !== "empanada";
+  if (isParticiple || ADJECTIVES.test(stem)) return stem.slice(0, -1);
   if (stem.length > 3) stem = stem.replace(/e$/, "");
   return stem.replace(/z$/, "c");
 }
@@ -177,7 +195,8 @@ export function mergeMatches(
   limit: number
 ): { foods: CatalogFood[]; quality: MatchQuality } {
   const found = groups.filter((group) => group.matches.length > 0);
-  const quality = QUALITIES.find((q) => found.some((group) => group.quality === q)) ?? "full";
+  const isFull = found.length === 0 || found.some((group) => group.quality === "full");
+  const quality = isFull ? "full" : "closest";
   const foods = found
     .filter((group) => group.quality === quality)
     .flatMap((group) => group.matches)
@@ -189,6 +208,11 @@ export function mergeMatches(
 
 class FoodIndex {
   private readonly terms = new Map<string, Term>();
+  /**
+   * Las palabras del nombre original, con los alimentos que las tienen. Aparte y sin pasarlas a
+   * raíz, porque están en inglés: "salad" no es "salado".
+   */
+  private readonly originalTerms = new Map<string, number[]>();
   /** Lo que se suma a cada alimento sin importar qué se busque. */
   private readonly baseScores: Float32Array;
   private readonly foods: CatalogFood[];
@@ -196,6 +220,7 @@ class FoodIndex {
   private readonly aliasUses = new Map<string, { foods: number; words: Map<string, number> }>();
   /** El nombre de cada alimento y los que tiene acá, para reconocerlos escritos enteros. */
   private readonly nameKeys: string[][] = [];
+  private readonly nameStems: string[] = [];
   private readonly mainSegments: string[] = [];
   /** Los nombres de acá de más de una palabra, como raíces. */
   private readonly localNames: Array<{ foodIndex: number; stems: string[] }> = [];
@@ -230,6 +255,7 @@ class FoodIndex {
     const food = this.foods[foodIndex];
     const localNames = food.originalName ? getLocalNames(food.originalName) : [];
     this.nameKeys[foodIndex] = [food.name, ...localNames].map(toKey);
+    this.nameStems[foodIndex] = [food.name, ...localNames].map(toStems).join("|");
     this.mainSegments[foodIndex] = toStems(food.name.split(",")[0]);
     const nameWords = toWords(food.name);
     const nameStems = nameWords.map(toStem);
@@ -257,8 +283,8 @@ class FoodIndex {
       addWord(words[0], NAME_START_SCORE * ALIAS_FACTOR);
       if (words.length > 1) this.localNames.push({ foodIndex, stems: words.map(toStem) });
     }
-    for (const word of toWords(food.originalName ?? "")) addWord(word, ORIGINAL_NAME_SCORE);
-
+    // USDA lo dice en inglés aunque el nombre no: "cooked, hard-boiled" es "cocido, duro".
+    if (/\bboiled\b/i.test(food.originalName ?? "")) addWord("hervido", NAME_SCORE * ALIAS_FACTOR);
     // "Fideos crudos" son los secos, que en el nombre no dicen "crudo".
     if (getPreparation(food) === "Crudo") addWord("crudo", NAME_SCORE * ALIAS_FACTOR);
 
@@ -270,106 +296,142 @@ class FoodIndex {
       }
       term.postings.push(foodIndex, score);
     }
+    for (const word of new Set(toWords(food.originalName ?? ""))) {
+      const indexes = this.originalTerms.get(word);
+      if (indexes) indexes.push(foodIndex);
+      else this.originalTerms.set(word, [foodIndex]);
+    }
     this.baseScores[foodIndex] = getBaseScore(food, nameWords.length);
   }
 
   search(query: string, limit: number): FoodMatches {
-    const typed = normalizeText(query);
-    const withoutQuantities = removeQuantities(typed);
-    // "Copa helada" o "tres leches" no son cantidades: así empieza el nombre de un alimento.
-    const text = withoutQuantities !== typed && this.isNameStart(typed) ? typed : withoutQuantities;
+    const text = removeQuantities(replacePhrases(normalizeText(query)), (start) =>
+      this.isNameStart(start)
+    );
     const words = toQueryWords(text);
     if (words.length === 0) return NO_MATCHES;
 
-    const literal = words.map((word) => this.scoreWord(word, false));
+    const literal = words.map((word) => this.scoreWord(word, false).scores);
     this.addLocalNames(words, literal);
     const full = this.rank(sumIfAll(literal), words.length, limit, text);
     if (full.length > 0) return { quality: "full", matches: full };
-
-    // Una palabra que ya es el nombre de un alimento está bien escrita: "pollo" no es "polvo".
-    const withTypos = words.map((word, i) =>
-      literal[i].includes(NAME_START_SCORE) ? literal[i] : this.scoreWord(word, true)
-    );
-    const typo = this.rank(sumIfAll(withTypos), words.length, limit);
-    if (typo.length > 0 || words.length === 1) return { quality: "typo", matches: typo };
-
-    const scores = withTypos.map((typos, i) => (literal[i].some(Boolean) ? literal[i] : typos));
-    const partial = this.rank(this.sumWithFirst(words, scores), words.length, limit);
-    return { quality: "partial", matches: partial };
+    return { quality: "closest", matches: this.rank(this.sumClosest(words), words.length, limit) };
   }
 
   /**
    * Suma lo que coincide, siempre que esté la primera palabra: es la que dice qué alimento
    * es, y sin ella no se parece en nada.
    */
-  private sumWithFirst(words: string[], scores: Float32Array[]): Float32Array {
+  private sumClosest(words: string[]): Float32Array {
+    const [first, ...rest] = words.map((word) => this.scoreWord(word, true));
     // Al que pide algo "sin azúcar" no le sirve lo que la tiene en el nombre.
     const unwanted = words
       .filter((word) => word.startsWith("sin "))
-      .map((word) => this.scoreWord(word.slice(4), false));
-    return scores[0].map((firstScore, food) => {
-      if (firstScore <= ORIGINAL_NAME_SCORE) return 0;
-      if (unwanted.some((wordScores) => wordScores[food] > ORIGINAL_NAME_SCORE)) return 0;
-      return scores.reduce(
-        (total, wordScores) =>
-          wordScores[food] > 0 ? total + wordScores[food] + PARTIAL_WORD_BONUS : total,
-        0
-      );
+      .map((word) => this.scoreWord(word.slice(4), false).scores);
+    const bestFirst = first.scores.reduce((best, score) => Math.max(best, score), 0);
+    return first.scores.map((firstScore, food) => {
+      if (firstScore === 0) return 0;
+      if (unwanted.some((scores) => scores[food] > ORIGINAL_NAME_SCORE)) return 0;
+      let total = firstScore;
+      for (const { scores, isKnown } of rest) {
+        if (scores[food] === 0) continue;
+        total += scores[food];
+        // Un posible error de tipeo solo pesa si el alimento es el que se busca: "azúcar rubia"
+        // no es "pomelo rubí con azúcar".
+        if (isKnown || firstScore >= bestFirst * ALIAS_FACTOR) total += PARTIAL_WORD_BONUS;
+      }
+      return total;
     });
   }
 
-  /** Cuánto coincide cada alimento con una palabra. */
-  private scoreWord(word: string, allowTypos: boolean): Float32Array {
+  /** Cuánto coincide cada alimento con una palabra, y si la palabra existe tal cual. */
+  private scoreWord(
+    word: string,
+    allowTypos: boolean
+  ): { scores: Float32Array; isKnown: boolean } {
     const scores = new Float32Array(this.foods.length);
     const stem = toStem(word);
-    const isNotInUsda = NOT_IN_USDA.has(word.replace(/s$/, ""));
-    const letters = toLetters(word);
-    const maxTypos = allowTypos ? getMaxTypos(word) : 0;
     const equivalents = (EQUIVALENTS.get(stem) ?? []).map(([text, factor]) => ({
       stem: toStem(text),
       factor,
     }));
-    // Tres o cuatro letras del nombre en inglés coinciden de casualidad: "mate" y "mature".
-    const minScore = word.length < 5 ? ORIGINAL_NAME_SCORE + 1 : 0;
     const prefixes: Term[] = [];
-    let hasExactMatch = false;
+    const similar: Array<{ term: Term; factor: number }> = [];
+    let isKnown = false;
     let isWholeWord = false;
 
-    const addScores = ({ postings }: Term, factor: number, minScore = 0) => {
-      for (let i = 0; i < postings.length; i += 2) {
-        if (postings[i + 1] < minScore) continue;
-        const score = postings[i + 1] * factor;
-        if (score > scores[postings[i]]) scores[postings[i]] = score;
-      }
+    const addScore = (food: number, score: number) => {
+      if (score > scores[food]) scores[food] = score;
+    };
+    const addTerm = ({ postings }: Term, factor: number) => {
+      for (let i = 0; i < postings.length; i += 2) addScore(postings[i], postings[i + 1] * factor);
     };
 
     for (const term of this.terms.values()) {
-      if (term.text === word || term.stem === stem) {
-        addScores(term, 1);
-        hasExactMatch = true;
-        isWholeWord ||= term.postings.some((value, i) => i % 2 === 1 && value > NAME_SCORE);
-        continue;
-      }
-      if (isNotInUsda) continue;
       const equivalent = equivalents.find((other) => other.stem === term.stem);
-      if (equivalent) addScores(term, equivalent.factor);
+      if (term.text === word || term.stem === stem) {
+        addTerm(term, stem === "hervid" ? BOILED_FACTOR : 1);
+        isKnown = true;
+        isWholeWord ||= term.postings.some((value, i) => i % 2 === 1 && value > NAME_SCORE);
+      } else if (equivalent) similar.push({ term, factor: equivalent.factor });
       else if (term.text.startsWith(word)) prefixes.push(term);
-      else if (maxTypos > 0 && hasSameStart(word, term.text) && countBits(letters & ~term.letters) <= maxTypos) {
-        const typos = countTypos(word, term.text, maxTypos);
-        if (typos <= maxTypos) addScores(term, TYPO_FACTOR / typos, minScore);
+    }
+    if (stem === "hervid") this.addWetCooking(similar, addScore);
+    else similar.forEach(({ term, factor }) => addTerm(term, factor));
+    if (NOT_IN_USDA.has(word.replace(/s$/, ""))) return { scores, isKnown };
+
+    // "sin sal" ya está completo: no es el comienzo de "sin salsa".
+    if (!isKnown || !word.startsWith("sin ")) {
+      const factor = isWholeWord ? WHOLE_WORD_PREFIX_FACTOR : PREFIX_FACTOR;
+      prefixes.forEach((term) => addTerm(term, factor));
+    }
+    for (const [text, indexes] of this.originalTerms) {
+      // Tres o cuatro letras coinciden de casualidad: "mate" y "mature".
+      const isPrefix = word.length > 4 && text.startsWith(word);
+      if (text !== word && !isPrefix) continue;
+      const score = ORIGINAL_NAME_SCORE * (text === word ? 1 : PREFIX_FACTOR);
+      indexes.forEach((food) => addScore(food, score));
+    }
+    // Una palabra que existe está bien escrita: "pollo" no es "polvo".
+    if (allowTypos && !isKnown) this.addTypos(word, addTerm);
+    return { scores, isKnown };
+  }
+
+  private addTypos(word: string, addTerm: (term: Term, factor: number) => void) {
+    const maxTypos = getMaxTypos(word);
+    const letters = toLetters(word);
+    const withH = toStem(`h${word}`);
+    for (const term of this.terms.values()) {
+      if (term.stem === withH) addTerm(term, TYPO_FACTOR);
+      if (maxTypos === 0 || !hasSameStart(word, term.text)) continue;
+      if (countBits(letters & ~term.letters) > maxTypos) continue;
+      const typos = countTypos(word, term.text, maxTypos);
+      if (typos <= maxTypos) addTerm(term, TYPO_FACTOR / typos);
+    }
+  }
+
+  /** Lo guisado o cocido vale como hervido, salvo que el nombre diga que se hizo de otra forma. */
+  private addWetCooking(
+    similar: Array<{ term: Term; factor: number }>,
+    addScore: (food: number, score: number) => void
+  ) {
+    const dryStems = new Set(DRY_COOKING.map(toStem));
+    const dryFoods = new Set<number>();
+    for (const { stem, postings } of this.terms.values()) {
+      if (!dryStems.has(stem)) continue;
+      for (let i = 0; i < postings.length; i += 2) dryFoods.add(postings[i]);
+    }
+    for (const { term, factor } of similar) {
+      for (let i = 0; i < term.postings.length; i += 2) {
+        if (!dryFoods.has(term.postings[i])) addScore(term.postings[i], term.postings[i + 1] * factor);
       }
     }
-    // "sin sal" ya está completo: no es el comienzo de "sin salsa".
-    if (hasExactMatch && word.startsWith("sin ")) return scores;
-    for (const term of prefixes) {
-      addScores(term, isWholeWord ? WHOLE_WORD_PREFIX_FACTOR : PREFIX_FACTOR, minScore);
-    }
-    return scores;
   }
 
   private isNameStart(text: string): boolean {
-    const key = toKey(text);
-    return key !== "" && this.nameKeys.some((names) => names.some((name) => name.startsWith(key)));
+    const start = toStems(text);
+    if (start === "") return false;
+    return this.nameStems.some((names) => names.startsWith(start) || names.includes(`|${start}`));
   }
 
   /**
