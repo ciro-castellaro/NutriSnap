@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,7 @@ export function FoodSearchStep({
 }: FoodSearchStepProps) {
   const listId = useId();
   const listRef = useRef<HTMLUListElement>(null);
-  const { results, quality, catalog, customFoods } = useFoodSearch(query);
+  const { results, similarFrom, catalog, customFoods } = useFoodSearch(query);
   const hasQuery = query.trim() !== "";
   // Por id y no por posición: al terminar de cargar el catálogo la lista cambia, y Enter
   // tiene que elegir el alimento que estaba marcado.
@@ -44,7 +44,8 @@ export function FoodSearchStep({
   const optionId = (index: number) => `${listId}-${index}`;
 
   useEffect(() => {
-    listRef.current?.children[activeIndex]?.scrollIntoView({ block: "nearest" });
+    const option = listRef.current?.querySelectorAll('[role="option"]')[activeIndex];
+    option?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, results]);
 
   function handleKeyDown(event: React.KeyboardEvent) {
@@ -64,7 +65,7 @@ export function FoodSearchStep({
   if (hasQuery) {
     if (results.length > 0) {
       status = results.length === 1 ? "1 resultado" : `${results.length} resultados`;
-      if (quality !== "full") status += results.length === 1 ? " parecido" : " parecidos";
+      if (similarFrom === 0) status += results.length === 1 ? " parecido" : " parecidos";
     } else if (catalog.status === "ready") status = "Sin resultados";
   }
 
@@ -107,7 +108,7 @@ export function FoodSearchStep({
         {!hasQuery && results.length > 0 && (
           <h3 className="px-2 pb-1 text-xs text-muted-foreground">Tus alimentos</h3>
         )}
-        {quality !== "full" && results.length > 0 && (
+        {similarFrom === 0 && results.length > 0 && (
           <p className="px-2 pb-1 text-xs text-muted-foreground">
             No está tal cual lo escribiste. Esto es lo más parecido:
           </p>
@@ -121,23 +122,29 @@ export function FoodSearchStep({
           onMouseDown={(event) => event.preventDefault()}
         >
           {results.map((food, index) => (
-            <li
-              key={food.id}
-              id={optionId(index)}
-              role="option"
-              aria-selected={index === activeIndex}
-              onClick={() => onSelect(food)}
-              className={cn(
-                "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-muted/60 active:bg-muted",
-                index === activeIndex && "bg-muted hover:bg-muted"
+            <Fragment key={food.id}>
+              {index > 0 && index === similarFrom && (
+                <li role="presentation" className="px-2 pt-3 pb-1 text-xs text-muted-foreground">
+                  Otros parecidos a lo que escribiste:
+                </li>
               )}
-            >
-              <FoodName food={food} />
-              <span className="shrink-0 text-right leading-tight tabular-nums">
-                <span className="font-medium">{formatCalories(food.per100g.calories)} kcal</span>
-                <span className="block text-xs text-muted-foreground">por 100 g</span>
-              </span>
-            </li>
+              <li
+                id={optionId(index)}
+                role="option"
+                aria-selected={index === activeIndex}
+                onClick={() => onSelect(food)}
+                className={cn(
+                  "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-muted/60 active:bg-muted",
+                  index === activeIndex && "bg-muted hover:bg-muted"
+                )}
+              >
+                <FoodName food={food} />
+                <span className="shrink-0 text-right leading-tight tabular-nums">
+                  <span className="font-medium">{formatCalories(food.per100g.calories)} kcal</span>
+                  <span className="block text-xs text-muted-foreground">por 100 g</span>
+                </span>
+              </li>
+            </Fragment>
           ))}
         </ul>
 

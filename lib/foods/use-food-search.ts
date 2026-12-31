@@ -6,8 +6,8 @@ import {
   createFoodSearch,
   createFoodSearchSync,
   mergeMatches,
+  NO_MATCHES,
   type FoodSearch,
-  type MatchQuality,
 } from "@/lib/foods/search";
 import type { CatalogFood } from "@/lib/foods/types";
 import { listCustomFoods } from "@/lib/storage/custom-foods";
@@ -32,8 +32,8 @@ function loadCatalogSearch(): Promise<FoodSearch> {
 
 interface FoodSearchData {
   results: CatalogFood[];
-  /** Si los resultados responden a todo lo escrito o son solo lo más parecido. */
-  quality: MatchQuality;
+  /** Desde qué resultado son solo lo más parecido a lo escrito. */
+  similarFrom: number;
   catalog: StoredData<FoodSearch>;
   customFoods: StoredData<CatalogFood[]>;
 }
@@ -48,16 +48,20 @@ export function useFoodSearch(query: string): FoodSearchData {
   const searchOwn = useMemo(() => (ownFoods ? createFoodSearchSync(ownFoods) : null), [ownFoods]);
 
   const isCatalogLoading = catalog.status === "loading";
-  const { foods: results, quality } = useMemo(() => {
+  const { foods: results, similarFrom } = useMemo(() => {
     // Antes de escribir, los propios: son los que más se repiten.
     if (!query.trim()) {
-      return { foods: ownFoods?.slice(0, MAX_RESULTS) ?? [], quality: "full" as const };
+      const foods = ownFoods?.slice(0, MAX_RESULTS) ?? [];
+      return { foods, similarFrom: foods.length };
     }
-    const groups = [searchOwn, searchCatalog].flatMap((search) => search?.(query, MAX_RESULTS) ?? []);
-    // Todavía puede llegar algo mejor que un resultado aproximado, y lo reemplazaría.
-    const settled = isCatalogLoading ? groups.filter((group) => group.quality === "full") : groups;
-    return mergeMatches(settled, MAX_RESULTS);
+    const own = searchOwn?.(query, MAX_RESULTS) ?? NO_MATCHES;
+    if (isCatalogLoading) {
+      // Los que apenas se parecen esperan: puede llegar algo mejor.
+      const foods = own.matches.filter((match) => match.hasEveryWord).map((match) => match.food);
+      return { foods, similarFrom: foods.length };
+    }
+    return mergeMatches(own, searchCatalog?.(query, MAX_RESULTS) ?? NO_MATCHES, MAX_RESULTS);
   }, [query, ownFoods, searchOwn, searchCatalog, isCatalogLoading]);
 
-  return { results, quality, catalog, customFoods };
+  return { results, similarFrom, catalog, customFoods };
 }

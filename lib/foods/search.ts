@@ -10,16 +10,23 @@ import type { CatalogFood } from "@/lib/foods/types";
  */
 export type MatchQuality = "full" | "closest";
 
+export interface FoodMatch {
+  food: CatalogFood;
+  score: number;
+  /** Si tiene todo lo que se escribió, aunque sea otro alimento. */
+  hasEveryWord: boolean;
+}
+
 export interface FoodMatches {
   quality: MatchQuality;
   /** Del más al menos relevante. */
-  matches: Array<{ food: CatalogFood; score: number }>;
+  matches: FoodMatch[];
 }
 
 /** Busca en un conjunto fijo de alimentos. */
 export type FoodSearch = (query: string, limit: number) => FoodMatches;
 
-const NO_MATCHES: FoodMatches = { quality: "full", matches: [] };
+export const NO_MATCHES: FoodMatches = { quality: "full", matches: [] };
 
 const NAME_START_SCORE = 100;
 /** Dice qué alimento es sin ser la primera palabra: "Queso cheddar" o "Carne vacuna, peceto". */
@@ -44,12 +51,15 @@ const PARTIAL_WORD_BONUS = 200;
 const WHOLE_NAME_BONUS = 1000;
 /** "Leche entera, 3,25% de grasa" para "leche entera". */
 const MAIN_SEGMENT_BONUS = 100;
+const SAME_FOOD_BONUS = 25;
 /** Con una sola palabra no alcanza: "queso" es la mozzarella antes que "Queso, blanco seco". */
 const ONE_WORD_SEGMENT_BONUS = 40;
 
 const EXTRA_WORD_PENALTY = 4;
 const MAX_LENGTH_PENALTY = 32;
 const BABY_FOOD_PENALTY = 30;
+/** El cuajo es para hacer postre, no un postre. */
+const RENNET = /\bcuajo\b/;
 /** Las achuras solo van primero si se piden. */
 const OFFAL_PENALTY = 60;
 /** Un plato armado va después del alimento solo. */
@@ -104,6 +114,9 @@ const PHRASES: Array<[RegExp, string]> = [
   [/\b7 up\b/g, "7up"],
   [/\bmil hojas\b/g, "milhojas"],
   [/\bcaesar\b/g, "cesar"],
+  [/\bpie de\b/g, "tarta de"],
+  // La masa, no la tapa de cuadril.
+  [/\btapas? de (?=empanada|pascualina|tarta)/g, "tapas de "],
   [/(?<!aceites |esteroles )\bvegetales\b/g, "verduras"],
 ];
 
@@ -120,12 +133,12 @@ const REDUCED_IN = /\b(?:baj|reducid)[oa]s? en ([a-z]+)/g;
 const OTHER_DISH = /, (?:con )?(?:ensalada|sandwich|sopa|guiso)\b[^,]*/g;
 
 /**
- * Comidas de acá que USDA no tiene. Solo sirve la palabra exacta, que puede ser de un
- * alimento propio: "mate" traería "leche materna".
+ * Comidas y marcas que USDA no tiene. Solo sirve la palabra exacta, que puede ser de un
+ * alimento propio: "mate" traería "leche materna", y "tang", "tangerina".
  */
 const NOT_IN_USDA = new Set([
   "mate", "yerba", "choripan", "faina", "aperol", "carbonada", "speed",
-  "mantecol", "chipa",
+  "mantecol", "chipa", "tang", "ser", "tapas",
 ]);
 
 /** "Manzana chica" es una manzana. */
@@ -135,7 +148,7 @@ const SIZE_WORDS = /\b(?:grande|median[oa]|chic[oa]|pequen[oa]|gigante)s?\b/g;
 const PREPOSITION = /\s(?:a|al|con|de|del|en|para|sabor|sin|sobre|y)\s/;
 /** En "Pechuga de pollo", el pollo también es el alimento. */
 const CUTS =
-  /^(?:ala|alita|bife|carne|clara|costilla|filet|lomo|muslo|pata|pechuga|yema)s? (?:y \w+ )?de (\w+)/;
+  /^(?:ala|alita|bife|carne|clara|costilla|filet|lomo|muslo|pata|pechuga|semilla|yema)s? (?:y \w+ )?de (\w+)/;
 /** Un "pan de carne" no es un pan con carne, ni la "pasta de maní" es pasta. */
 const COMPOUND = /^(\w+)(?:,? \w+)? (?:de|para) (\w+(?: (?!con )\w+)*)/;
 const STAPLES = new Set(["bebida", "harina", "leche", "pan", "pasta", "queso", "yogur"]);
@@ -237,7 +250,10 @@ function toWords(text: string): string[] {
   const normalized = replacePhrases(normalizeText(text))
     .replace(LEAN_AND_FAT, "grasa")
     .replace(SLICED, "feteado")
-    .replace(REDUCED_IN, "bajoEn$1");
+    .replace(REDUCED_IN, "bajoEn$1")
+    .replace(/\byogh?urts?\b/g, "yogur")
+    // La "masa de empanada" es de la comida, no una forma de preparar.
+    .replace(/\bde empanada\b/g, "de empanadas");
   const all = normalized.match(/\d+(?:[.,]\d+)?%|[a-z0-9]+(?:En[a-z]+)?/g) ?? [];
   const meaningful = all.filter((word) => !STOP_WORDS.has(word));
   const words: string[] = [];
@@ -306,26 +322,30 @@ export function createFoodSearchSync(foods: CatalogFood[]): FoodSearch {
   return (query, limit) => index.search(query, limit);
 }
 
-/** Une varias búsquedas en un solo orden. Solo quedan las que mejor responden a lo escrito. */
-export function mergeMatches(
-  groups: FoodMatches[],
-  limit: number
-): { foods: CatalogFood[]; quality: MatchQuality } {
-  const found = groups.filter((group) => group.matches.length > 0);
-  const isFull = found.length === 0 || found.some((group) => group.quality === "full");
-  const quality = isFull ? "full" : "closest";
-  const foods = found
-    .filter((group) => group.quality === quality)
-    .flatMap((group) => group.matches)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((match) => match.food);
-  return { foods, quality };
+export interface MergedFoods {
+  foods: CatalogFood[];
+  /** Desde qué lugar son solo parecidos a lo que se escribió. */
+  similarFrom: number;
 }
 
-interface RankedFood {
-  food: CatalogFood;
-  score: number;
+/**
+ * Junta los alimentos propios con los del catálogo. Los propios que tienen todo lo escrito van
+ * primero, pero nunca sacan a los del catálogo.
+ */
+export function mergeMatches(own: FoodMatches, catalog: FoodMatches, limit: number): MergedFoods {
+  const isCatalogFull = catalog.quality === "full" && catalog.matches.length > 0;
+  const isOwnFull = own.quality === "full" && own.matches.length > 0;
+  const maxOwn = catalog.matches.length > 0 ? Math.ceil(limit / 2) : limit;
+  const first = own.matches.filter((match) => match.hasEveryWord).slice(0, maxOwn);
+  // Los propios que apenas se parecen no aportan si en el catálogo está lo que se busca.
+  const similarOwn = isCatalogFull ? [] : own.matches.filter((match) => !match.hasEveryWord);
+  const rest = [...similarOwn, ...catalog.matches].sort((a, b) => b.score - a.score);
+  const foods = [...first, ...rest].slice(0, limit).map((match) => match.food);
+  if (isCatalogFull) return { foods, similarFrom: foods.length };
+  return { foods, similarFrom: isOwnFull ? first.length : 0 };
+}
+
+interface RankedFood extends FoodMatch {
   /** Si es el alimento que se busca, y no otro que lo tiene. */
   isNamed: boolean;
 }
@@ -479,7 +499,9 @@ class FoodIndex {
     const isNamed = (food: number) =>
       literal[foodWord].roles[food] === NAMES &&
       literal.every(({ roles }) => roles[food] !== DETAIL);
-    const full = this.rank(sumIfAll(literal), isNamed, words, limit, text, "full");
+    const literalSums = sumIfAll(literal);
+    const hasEveryWord = (food: number) => literalSums[food] > 0;
+    const full = this.rank(literalSums, isNamed, words, limit, text, "full", hasEveryWord);
     if (full.length > 0 && (isAnyFood || full[0].isNamed)) return toMatches("full", full);
 
     const similar = this.scoreWords(words, true);
@@ -488,7 +510,7 @@ class FoodIndex {
       .map((word) => this.scoreWord(word.slice(4), false));
     const sums = sumClosest(similar, unwanted);
     const isSimilar = (food: number) => similar[0].roles[food] === NAMES;
-    const closest = this.rank(sums, isSimilar, words, limit, text, "closest");
+    const closest = this.rank(sums, isSimilar, words, limit, text, "closest", hasEveryWord);
     if (closest.length > 0) return toMatches("closest", closest);
 
     // Quizás la primera palabra no era el alimento: "matambre de cerdo", "sobrecito de azúcar".
@@ -533,7 +555,7 @@ class FoodIndex {
 
     for (const term of this.terms.values()) {
       const equivalent = equivalents.find((other) => other.stem === term.stem);
-      if (term.text === word || term.stem === stem) {
+      if (term.text === word || (term.stem === stem && !isNotInUsda(word))) {
         addTerm(term, stem === "hervid" ? BOILED_FACTOR : 1);
         isKnown = true;
         isWholeWord ||= term.postings.some((value, i) => i % 2 === 1 && value > KIND_SCORE);
@@ -650,9 +672,12 @@ class FoodIndex {
     words: string[],
     limit: number,
     text: string,
-    quality: MatchQuality
+    quality: MatchQuality,
+    hasEveryWord: (foodIndex: number) => boolean
   ): RankedFood[] {
     const key = toKey(text);
+    // "Budín de limón" se parece más a un budín que al "Budín de fideos".
+    const foodKey = quality === "closest" && words.length > 1 ? toKey(words[0]) : null;
     const segment = toStems(text);
     const segmentBonus = segment.includes(" ") ? MAIN_SEGMENT_BONUS : ONE_WORD_SEGMENT_BONUS;
     const typed = segment.split(" ");
@@ -666,8 +691,8 @@ class FoodIndex {
       const isWholeName = this.nameKeys[i].includes(key);
       if (isWholeName) score += WHOLE_NAME_BONUS;
       else if (this.mainSegments[i] === segment) score += segmentBonus;
-      // A los propios les puso el nombre quien busca.
-      let isNamed = isWholeName || isSought(i) || this.foods[i].source === "custom";
+      else if (foodKey && this.nameKeys[i].includes(foodKey)) score += SAME_FOOD_BONUS;
+      let isNamed = isWholeName || isSought(i);
       const compound = this.compounds[i];
       if (!isWholeName && compound && isOtherCompound(compound, typed, hasAddition, quality)) {
         isNamed = false;
@@ -679,14 +704,15 @@ class FoodIndex {
         if (words.length > 1) isNamed = false;
       }
       if (!isNamed) score -= OTHER_FOOD_PENALTY;
-      matches.push({ food: this.foods[i], score, isNamed });
+      matches.push({ food: this.foods[i], score, isNamed, hasEveryWord: hasEveryWord(i) });
     });
     return matches.sort((a, b) => b.score - a.score).slice(0, limit);
   }
 }
 
 function toMatches(quality: MatchQuality, ranked: RankedFood[]): FoodMatches {
-  return { quality, matches: ranked.map(({ food, score }) => ({ food, score })) };
+  const matches = ranked.map(({ food, score, hasEveryWord }) => ({ food, score, hasEveryWord }));
+  return { quality, matches };
 }
 
 /**
@@ -710,7 +736,7 @@ function isEveryday(food: CatalogFood | undefined): boolean {
 }
 
 function isNotInUsda(word: string): boolean {
-  return NOT_IN_USDA.has(word.replace(/s$/, ""));
+  return NOT_IN_USDA.has(word) || NOT_IN_USDA.has(word.replace(/s$/, ""));
 }
 
 /**
@@ -758,7 +784,7 @@ function getBaseScore(food: CatalogFood, nameWordCount: number): number {
   const lengthPenalty = Math.min((nameWordCount - 1) * EXTRA_WORD_PENALTY, MAX_LENGTH_PENALTY);
   const babyPenalty = /bebé|infantil/i.test(food.name) ? BABY_FOOD_PENALTY : 0;
   const name = normalizeText(food.name);
-  const offalPenalty = OFFAL.test(name) ? OFFAL_PENALTY : 0;
+  const offalPenalty = OFFAL.test(name) || RENNET.test(name) ? OFFAL_PENALTY : 0;
   return -lengthPenalty - babyPenalty - offalPenalty;
 }
 
