@@ -30,13 +30,17 @@ export function FoodSearchStep({
 }: FoodSearchStepProps) {
   const listId = useId();
   const listRef = useRef<HTMLUListElement>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const { results, catalog, customFoods } = useFoodSearch(query);
+  const { results, quality, catalog, customFoods } = useFoodSearch(query);
   const hasQuery = query.trim() !== "";
-  const active = results[activeIndex];
-  // USDA repite algunos alimentos en más de una base, con valores algo distintos.
-  const names = results.map((food) => food.name);
-  const repeatedNames = new Set(names.filter((name, index) => names.indexOf(name) !== index));
+  // Por id y no por posición: al terminar de cargar el catálogo la lista cambia, y Enter
+  // tiene que elegir el alimento que estaba marcado.
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const activeIndex = Math.max(
+    results.findIndex((food) => food.id === activeId),
+    0
+  );
+  const active = results.at(activeIndex);
+  if (active && active.id !== activeId) setActiveId(active.id);
   const optionId = (index: number) => `${listId}-${index}`;
 
   useEffect(() => {
@@ -52,7 +56,7 @@ export function FoodSearchStep({
     } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && results.length > 0) {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActiveIndex((activeIndex + step + results.length) % results.length);
+      setActiveId(results[(activeIndex + step + results.length) % results.length].id);
     }
   }
 
@@ -60,6 +64,7 @@ export function FoodSearchStep({
   if (hasQuery) {
     if (results.length > 0) {
       status = results.length === 1 ? "1 resultado" : `${results.length} resultados`;
+      if (quality === "partial") status += " parecidos";
     } else if (catalog.status === "ready") status = "Sin resultados";
   }
 
@@ -88,7 +93,7 @@ export function FoodSearchStep({
           value={query}
           onChange={(event) => {
             onQueryChange(event.target.value);
-            setActiveIndex(0);
+            setActiveId(null);
             listRef.current?.parentElement?.scrollTo(0, 0);
           }}
           onKeyDown={handleKeyDown}
@@ -98,9 +103,14 @@ export function FoodSearchStep({
         {status}
       </p>
 
-      <div className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2">
+      <div className="-mx-4 min-h-32 flex-1 overflow-y-auto overscroll-contain px-2">
         {!hasQuery && results.length > 0 && (
           <h3 className="px-2 pb-1 text-xs text-muted-foreground">Tus alimentos</h3>
+        )}
+        {quality === "partial" && results.length > 0 && (
+          <p className="px-2 pb-1 text-xs text-muted-foreground">
+            No está tal cual lo escribiste. Esto es lo más parecido:
+          </p>
         )}
         <ul
           ref={listRef}
@@ -122,7 +132,7 @@ export function FoodSearchStep({
                 index === activeIndex && "bg-muted hover:bg-muted"
               )}
             >
-              <FoodName food={food} showId={repeatedNames.has(food.name)} />
+              <FoodName food={food} />
               <span className="shrink-0 text-right leading-tight tabular-nums">
                 <span className="font-medium">{formatCalories(food.per100g.calories)} kcal</span>
                 <span className="block text-xs text-muted-foreground">por 100 g</span>
@@ -173,11 +183,8 @@ export function FoodSearchStep({
   );
 }
 
-function FoodName({ food, showId }: { food: CatalogFood; showId: boolean }) {
-  const detail =
-    food.source === "custom"
-      ? "Tuyo"
-      : [getPreparation(food), showId && `FDC ID ${food.fdcId}`].filter(Boolean).join(" · ");
+function FoodName({ food }: { food: CatalogFood }) {
+  const detail = food.source === "custom" ? "Tuyo" : getPreparation(food);
   return (
     <span className="min-w-0">
       <span className="line-clamp-3 break-words">{food.name}</span>

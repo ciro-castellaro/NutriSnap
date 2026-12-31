@@ -14,6 +14,8 @@ const EVERYDAY_FOODS = [
   "Pasta, cooked",
   "Pasta, cooked, enriched, without added salt",
   "Pasta, dry, unenriched",
+  "Pasta with sauce, NFS",
+  "Gnocchi, potato",
   "Bread, white",
   "Bread, French or Vienna",
   "Bread, whole wheat",
@@ -60,8 +62,12 @@ const EVERYDAY_FOODS = [
   "Chicken, broilers or fryers, meat only, raw",
   "Chicken, broilers or fryers, thigh, meat only, cooked, roasted",
   "Chicken, broilers or fryers, leg, meat only, cooked, roasted",
+  "Chicken breast, grilled without sauce, skin not eaten",
+  "Chicken breast, fried, coated, skin / coating eaten, from raw",
   "Beef, NFS",
   "Beef, steak, NFS",
+  "Beef, shortribs",
+  "Beef, rib, shortribs, separable lean and fat, choice, raw",
   "Beef, roast",
   "Beef, ground",
   "Beef, ground, raw",
@@ -69,6 +75,8 @@ const EVERYDAY_FOODS = [
   "Beef, steak, sirloin, lean and fat eaten",
   "Beef, steak, strip, lean and fat eaten",
   "Beef, steak, flank",
+  "Veal, leg (top round), separable lean and fat, cooked, pan-fried, breaded",
+  "Beef, steak, country fried",
   "Pork, NFS",
   "Pork, chop, NS as to fat eaten",
   "Ham",
@@ -80,6 +88,7 @@ const EVERYDAY_FOODS = [
   "Fish, NFS",
   "Fish, tuna, canned",
   "Fish, salmon, raw",
+  "Fish, salmon, grilled",
   "Fish, whiting, NFS",
   "Shrimp, NFS",
   // Frutas
@@ -109,7 +118,9 @@ const EVERYDAY_FOODS = [
   "Sweet potato, NFS",
   "Sweet potato, raw, unprepared",
   "Tomatoes, raw",
+  "Tomato products, canned, sauce",
   "Lettuce, raw",
+  "Lettuce, salad with assorted vegetables including tomatoes and/or carrots, no dressing",
   "Onions, raw",
   "Carrots, raw",
   "Pumpkin, cooked",
@@ -120,9 +131,9 @@ const EVERYDAY_FOODS = [
   "Chard, raw",
   "Broccoli, raw",
   "Cauliflower, raw",
-  "Cabbage, green, raw",
-  "Peppers, sweet, red, raw",
-  "Peppers, sweet, green, raw",
+  "Cabbage, raw",
+  "Peppers, bell, red, raw",
+  "Peppers, bell, green, raw",
   "Cucumber, raw",
   "Beets, raw",
   "Celery, raw",
@@ -148,7 +159,7 @@ const EVERYDAY_FOODS = [
   "Oil, olive, salad or cooking",
   "Oil, corn, industrial and retail, all purpose salad or cooking",
   "Mayonnaise, regular",
-  "Ketchup",
+  "Catsup",
   "Mustard",
   // Dulces, comidas y bebidas
   "Sugar, NFS",
@@ -159,10 +170,12 @@ const EVERYDAY_FOODS = [
   "Chocolate candy",
   "Ice cream, NFS",
   "Cookie, NFS",
+  "Cake, sponge",
   "Pizza, cheese, from restaurant or fast food, medium crust",
   "Empanada, beef",
   "Hamburger, NFS",
   "Coffee, brewed",
+  "Coffee, cafe con leche",
   "Tea, hot, leaf, black",
   "Water, NFS",
   "Soft drink, cola",
@@ -173,10 +186,41 @@ const EVERYDAY_FOODS = [
   "Wine, white",
 ];
 
+/**
+ * Cómo se llama acá a algunos alimentos del catálogo, por su nombre original en USDA. Solo
+ * si es el mismo alimento: los valores tienen que servir para lo que la persona comió.
+ */
+const LOCAL_NAMES: Record<string, string[]> = {
+  "Beef, shortribs": ["asado"],
+  "Beef, rib, shortribs, separable lean and fat, choice, raw": ["asado"],
+  "Beef, roast": ["asado"],
+  "Beef, steak, NFS": ["bife"],
+  "Beef, steak, flank": ["vacío"],
+  "Veal, leg (top round), separable lean and fat, cooked, pan-fried, breaded": ["milanesa"],
+  "Beef, steak, country fried": ["milanesa"],
+  "Lettuce, salad with assorted vegetables including tomatoes and/or carrots, no dressing": [
+    "ensalada mixta",
+  ],
+  "Fish, tuna, light, canned in water, drained solids": ["atún al natural"],
+  "Yogurt, plain, whole milk": ["yogur sin azúcar"],
+  "Yogurt, plain, low fat": ["yogur sin azúcar"],
+  "Potato, mashed, NFS": ["puré"],
+  "Pasta with sauce, NFS": ["pasta con tuco"],
+  "Tomato products, canned, sauce": ["tuco"],
+  "Coffee, brewed": ["café sin azúcar"],
+  "Tea, hot, leaf, black": ["té sin azúcar"],
+  "Soft drink, cola": ["coca", "coca cola"],
+  "Soft drink, cola, diet": ["coca light", "coca cola zero"],
+};
+
 const POSITIONS = new Map(EVERYDAY_FOODS.map((name, index) => [name, index]));
 
 /** De 1 para el primero de la lista a casi 0 para el último, o null si no está. */
 export function getEverydayRank(originalName: string | null): number | null {
   const position = originalName === null ? undefined : POSITIONS.get(originalName);
   return position === undefined ? null : 1 - position / EVERYDAY_FOODS.length;
+}
+
+export function getLocalNames(originalName: string): string[] {
+  return LOCAL_NAMES[originalName] ?? [];
 }

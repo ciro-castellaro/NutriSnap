@@ -80,7 +80,7 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
           </Button>
         }
       />
-      {/* En el teléfono va arriba y ocupa solo lo que deja libre el teclado. */}
+      {/* Ocupa solo lo que deja libre el teclado: arriba en el teléfono, y si no al medio. */}
       <DialogContent
         showCloseButton={false}
         style={
@@ -92,8 +92,8 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
             : undefined
         }
         className={cn(
-          "top-[calc(var(--visible-top,0px)+1rem)] flex max-h-[calc(var(--visible-height,100dvh)-2rem)] translate-y-0 flex-col sm:top-1/2 sm:-translate-y-1/2",
-          step.name === "search" ? "h-136 overflow-hidden" : "overflow-y-auto"
+          "top-[calc(var(--visible-top,0px)+1rem)] flex max-h-[calc(var(--visible-height,100dvh)-2rem)] translate-y-0 flex-col overflow-y-auto sm:top-[calc(var(--visible-top,0px)+var(--visible-height,100dvh)/2)] sm:-translate-y-1/2",
+          step.name === "search" && "h-136"
         )}
       >
         <div className="-my-2 -mr-2 flex shrink-0 items-center justify-between">
@@ -150,7 +150,7 @@ function StepContent({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div ref={ref} className="flex min-h-0 flex-1 flex-col gap-3">
+    <div ref={ref} className="flex flex-1 flex-col gap-3">
       {children}
     </div>
   );

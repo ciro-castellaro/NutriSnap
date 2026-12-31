@@ -35,9 +35,9 @@ Meals, custom foods and nutrition goals are stored in the browser's IndexedDB, o
 
 ### Adding foods by hand
 
-The add food dialog searches the USDA catalog and the custom foods together, on the device and without a connection. It ignores accents, word order and plurals, and tolerates a typo when nothing else matches. After choosing a food only the grams are needed: calories, macros and fiber are calculated from its values per 100 g. If a food is missing it can be created there, and entering the totals directly is still possible.
+The add food dialog searches the USDA catalog and the custom foods together, on the device and without a connection. It ignores accents, word order and plurals, tolerates a typo when nothing else matches, and otherwise shows the closest foods with a notice. "Sin X" is treated as one term, so "sin sal" never matches foods with salt. After choosing a food only the grams are needed: calories, macros and fiber are calculated from its values per 100 g. If a food is missing it can be created there, and entering the totals directly is still possible.
 
-`lib/foods/everyday.ts` lists the common foods that are shown first. They are matched by their original USDA name, so check that they still exist after updating the catalog.
+`lib/foods/everyday.ts` lists the common foods that are shown first, and the local names of some of them ("asado", "tuco", "coca"). They are matched by their original USDA name, so check that they still exist after updating the catalog.
 
 ### Custom foods and fiber
 

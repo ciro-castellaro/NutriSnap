@@ -7,6 +7,7 @@ import {
   createFoodSearchSync,
   mergeMatches,
   type FoodSearch,
+  type MatchQuality,
 } from "@/lib/foods/search";
 import type { CatalogFood } from "@/lib/foods/types";
 import { listCustomFoods } from "@/lib/storage/custom-foods";
@@ -31,6 +32,8 @@ function loadCatalogSearch(): Promise<FoodSearch> {
 
 interface FoodSearchData {
   results: CatalogFood[];
+  /** Si los resultados responden a todo lo escrito o son solo lo más parecido. */
+  quality: MatchQuality;
   catalog: StoredData<FoodSearch>;
   customFoods: StoredData<CatalogFood[]>;
 }
@@ -44,12 +47,17 @@ export function useFoodSearch(query: string): FoodSearchData {
   const ownFoods = customFoods.status === "ready" ? customFoods.data : null;
   const searchOwn = useMemo(() => (ownFoods ? createFoodSearchSync(ownFoods) : null), [ownFoods]);
 
-  const results = useMemo(() => {
+  const isCatalogLoading = catalog.status === "loading";
+  const { foods: results, quality } = useMemo(() => {
     // Antes de escribir, los propios: son los que más se repiten.
-    if (!query.trim()) return ownFoods?.slice(0, MAX_RESULTS) ?? [];
-    const groups = [searchOwn, searchCatalog].map((search) => search?.(query, MAX_RESULTS) ?? []);
-    return mergeMatches(groups, MAX_RESULTS);
-  }, [query, ownFoods, searchOwn, searchCatalog]);
+    if (!query.trim()) {
+      return { foods: ownFoods?.slice(0, MAX_RESULTS) ?? [], quality: "full" as const };
+    }
+    const groups = [searchOwn, searchCatalog].flatMap((search) => search?.(query, MAX_RESULTS) ?? []);
+    // Todavía puede llegar algo mejor que un resultado aproximado, y lo reemplazaría.
+    const settled = isCatalogLoading ? groups.filter((group) => group.quality === "full") : groups;
+    return mergeMatches(settled, MAX_RESULTS);
+  }, [query, ownFoods, searchOwn, searchCatalog, isCatalogLoading]);
 
-  return { results, catalog, customFoods };
+  return { results, quality, catalog, customFoods };
 }
