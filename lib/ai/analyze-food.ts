@@ -203,6 +203,8 @@ interface ProviderState {
   apiKey: string;
   /** La última falla de cada modelo. */
   failures: Map<string, ProviderErrorKind>;
+  /** Las fallas de la última vuelta. */
+  latest: ProviderErrorKind[];
 }
 
 function getFailure({ failures }: ProviderState): ProviderErrorKind | undefined {
@@ -210,9 +212,17 @@ function getFailure({ failures }: ProviderState): ProviderErrorKind | undefined 
   return PROVIDER_PRIORITY.find((kind) => kinds.includes(kind));
 }
 
+// La que se le muestra al usuario: entre las pasajeras vale la de la última vuelta.
+function getShownFailure(provider: ProviderState): ProviderErrorKind | undefined {
+  const kind = getFailure(provider);
+  if (!kind || !TEMPORARY.includes(kind)) return kind;
+  return TEMPORARY.find((item) => provider.latest.includes(item)) ?? kind;
+}
+
 function describeRetry(pending: ProviderState[]): Pick<AnalysisRetry, "reason" | "detail"> {
-  const kind = TEMPORARY.find((item) => pending.some((provider) => getFailure(provider) === item));
-  const [first, ...others] = pending.filter((provider) => getFailure(provider) === kind);
+  const shown = pending.map(getShownFailure);
+  const kind = TEMPORARY.find((item) => shown.includes(item));
+  const [first, ...others] = pending.filter((_, index) => shown[index] === kind);
   switch (kind) {
     case "unavailable":
       return {
@@ -247,14 +257,16 @@ export async function analyzeFood(
 
   const configured = AI_PROVIDERS.flatMap(({ id, name }): ProviderState[] => {
     const apiKey = keys[id];
-    return apiKey ? [{ id, name, apiKey, failures: new Map() }] : [];
+    return apiKey ? [{ id, name, apiKey, failures: new Map(), latest: [] }] : [];
   });
 
   // Cada vuelta prueba un proveedor atrás de otro, sin esperar. Solo si ninguno
   // pudo se espera, y se repite con los que tuvieron una falla pasajera.
   let pending = configured;
   for (let retry = 0; ; retry++) {
-    for (const { id, name, apiKey, failures } of pending) {
+    for (const provider of pending) {
+      const { id, name, apiKey, failures } = provider;
+      provider.latest = [];
       const models = RUNNERS[id].models.filter((model) => {
         const failure = failures.get(model);
         return !failure || TEMPORARY.includes(failure);
@@ -271,6 +283,7 @@ export async function analyzeFood(
           const failure = error instanceof ProviderError ? error : new ProviderError("unavailable");
           console.warn(`[analyzeFood] ${name} (${model}): ${failure.message}`);
           failures.set(model, failure.kind);
+          provider.latest.push(failure.kind);
           if (!MODEL_SPECIFIC.includes(failure.kind)) break;
         }
       }
@@ -278,19 +291,20 @@ export async function analyzeFood(
 
     pending = pending.filter((provider) => {
       const kind = getFailure(provider);
-      // Sin conexión desde el principio no se insiste; un corte entre reintentos sí.
-      if (kind === "network") return retry > 0;
       return kind !== undefined && TEMPORARY.includes(kind);
     });
+    // Si de entrada nadie respondió no hay conexión, y no se insiste.
+    const offline =
+      retry === 0 && configured.every(({ latest }) => latest.every((kind) => kind === "network"));
     const outOfTime = Date.now() + RETRY_DELAY_MS >= startLimit;
-    if (pending.length === 0 || retry === MAX_RETRIES || outOfTime) break;
+    if (pending.length === 0 || retry === MAX_RETRIES || offline || outOfTime) break;
 
     onRetry({ ...describeRetry(pending), retry: retry + 1, maxRetries: MAX_RETRIES });
     await wait(RETRY_DELAY_MS, signal);
   }
 
   for (const kind of ERROR_PRIORITY) {
-    const provider = configured.find((item) => getFailure(item) === kind);
+    const provider = configured.find((item) => getShownFailure(item) === kind);
     if (provider) throw toAnalyzeFoodError(kind, provider.name, configured.length > 1);
   }
   throw new AnalyzeFoodError(
