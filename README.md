@@ -44,7 +44,7 @@ The app has no AI keys of its own. Each user adds at least one in the settings p
 * Keys are stored in the browser's `localStorage`, only on that device.
 * Photos are compressed in the browser and sent directly to the provider. Neither photos nor keys go through the app's server.
 * Providers with a saved key are tried in the order above; if one fails, the next one is used. The whole analysis has a 90-second limit: up to 60 seconds for the first provider, and the rest is split between the others.
-* Models are constants in `lib/ai/providers/`.
+* Models are constants in `lib/ai/providers/`. The browser can only call the origins listed in the Content-Security-Policy in `next.config.ts`; add the origin there when adding a provider.
 
 ## Project Structure
 
