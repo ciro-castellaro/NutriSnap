@@ -1,10 +1,21 @@
+const UNITS = "un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve";
+const TENS =
+  "diez|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa";
+const HUNDREDS =
+  "cien|ciento|(?:dos|tres|cuatro|seis|sete|ocho|nove)cient[oa]s|quinient[oa]s|mil";
+/** "Ciento cincuenta" y "treinta y cinco". */
+const COMPOUND_NUMBERS =
+  `(?:${HUNDREDS})(?: (?:${TENS})(?: y (?:${UNITS}))?)?|(?:${TENS})(?: y (?:${UNITS}))?`;
 const NUMBER_WORDS =
-  "un|una|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|" +
-  "quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|cien|" +
+  `${COMPOUND_NUMBERS}|` +
+  "un|una|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|once|doce|trece|catorce|" +
+  "dieciseis|diecisiete|dieciocho|diecinueve|" +
   "medio|media|cuarto";
-const MEASURES = "g|gr|gramo|kg|kilo|kilogramo|mg|ml|cc|cl|l|lt|litro|oz|onza|lb|libra";
+const MEASURES = "g|gr|gramo|kg|kilo|kilogramo|mg|ml|cc|cm3|cl|l|lt|litro|oz|onza|lb|libra";
 const CONTAINERS =
-  "taza|tacita|vaso|vasito|copa|plato|porcion|racion|cucharada|cucharadita|cda|cdta|feta|rodaja|" +
+  "taza|tacita|vaso|vasito|copa|copita|plato|porcion|racion|" +
+  "cuchara(?:da|dita)?s?(?: soperas?| de te)?|" +
+  "cucharita|cda|cdta|cdita|feta|rodaja|lonja|jarra|tazon|diente|chorro|chorrito|sobre|sobrecito|" +
   "rebanada|tajada|trozo|pedazo|unidad|docena|punado|pizca|lata|botella|paquete|pote|bowl";
 const ANY_UNIT = `(?:${MEASURES}|${CONTAINERS})(?:es|s)?`;
 /** "2%" es parte del nombre, y "00" y "000" son tipos de harina. */
@@ -31,7 +42,7 @@ const AMOUNT = createAmount(ANY_UNIT);
  * Sin número también puede decir cuánto. Pero "feta" sola, o en "queso feta", es el queso, y
  * "en lata" es enlatado.
  */
-const LEADING_UNIT = new RegExp(`^(?:feta de|(?!feta)${ANY_UNIT}(?: de)?) (?=.)`);
+const LEADING_UNIT = new RegExp(`^(?:fetas? de|(?!feta)${ANY_UNIT}(?: de)?) (?=.)`);
 const ONLY_UNIT = new RegExp(`^${ANY_UNIT}(?: de)?$`);
 const TRAILING_UNIT = new RegExp(`(?<=.)(?<! en) (?!feta)${ANY_UNIT}$`);
 
@@ -42,22 +53,25 @@ const TRAILING_UNIT = new RegExp(`(?<=.)(?<! en) (?!feta)${ANY_UNIT}$`);
  * Saca lo menos posible: si con parte de lo escrito ya empieza el nombre de un alimento, lo
  * demás no es una cantidad ("copa helada", "1 bowl de burrito").
  */
-export function removeQuantities(text: string, isNameStart: (text: string) => boolean): string {
+export function removeQuantities(
+  text: string,
+  names: { isNameStart(text: string): boolean; isEverydayFood(text: string): boolean }
+): string {
   const typed = cleanSpaces(text.replace(/[½¼¾]/g, " 1/2 "));
   const withoutAmounts = cleanSpaces(typed.replace(AMOUNT, " "))
     .replace(LEADING_UNIT, "")
     .replace(TRAILING_UNIT, "");
   if (withoutAmounts === typed) return typed;
-  const candidates = [
-    typed,
-    typed.replace(LEADING_NUMBER, ""),
-    cleanSpaces(typed.replace(MEASURED_AMOUNT, " ")),
-  ];
+  const withoutMeasures = cleanSpaces(typed.replace(MEASURED_AMOUNT, " "));
+  // "Plato de fideos" son fideos, aunque haya comidas congeladas que se llamen así.
+  const isServing = withoutMeasures.endsWith(` de ${withoutAmounts}`);
+  if (isServing && names.isEverydayFood(withoutAmounts)) return withoutAmounts;
+  const candidates = [typed, typed.replace(LEADING_NUMBER, ""), withoutMeasures];
   // "100 g" no es el comienzo de "galletitas".
-  const isName = (candidate: string) => !ONLY_UNIT.test(candidate) && isNameStart(candidate);
+  const isName = (candidate: string) => !ONLY_UNIT.test(candidate) && names.isNameStart(candidate);
   return candidates.find(isName) ?? withoutAmounts;
 }
 
-function cleanSpaces(text: string): string {
+export function cleanSpaces(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
