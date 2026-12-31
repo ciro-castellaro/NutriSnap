@@ -1,26 +1,22 @@
 "use client";
 
-import { useId, useState } from "react";
-import { Plus } from "lucide-react";
-import { NumberField } from "@/components/meals/number-field";
+import { useEffect, useRef, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { CustomFoodForm } from "@/components/foods/custom-food-form";
+import { FoodAmountStep } from "@/components/foods/food-amount-step";
+import { FoodSearchStep } from "@/components/foods/food-search-step";
+import { ManualFoodStep } from "@/components/foods/manual-food-step";
 import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { generateId } from "@/lib/nutrition/calculations";
-import {
-  FOOD_LIMITS,
-  MAX_FOOD_NAME_LENGTH,
-  type FoodValueField,
-} from "@/lib/nutrition/food-values";
+import type { CatalogFood } from "@/lib/foods/types";
+import { useVisualViewport } from "@/lib/use-visual-viewport";
+import { cn } from "@/lib/utils";
 import type { FoodItem } from "@/types/nutrition";
 
 interface AddFoodDialogProps {
@@ -29,62 +25,49 @@ interface AddFoodDialogProps {
   highlighted?: boolean;
 }
 
-type FoodForm = { name: string } & Record<FoodValueField, number | null>;
+type Step =
+  | { name: "search" }
+  | { name: "amount"; food: CatalogFood }
+  | { name: "create" }
+  | { name: "manual" };
 
-const EMPTY_FORM: FoodForm = {
-  name: "",
-  grams: null,
-  calories: null,
-  protein: null,
-  carbs: null,
-  fat: null,
+const STEP_TITLES: Record<Step["name"], string> = {
+  search: "Agregar alimento",
+  amount: "¿Cuánto comiste?",
+  create: "Crear alimento",
+  manual: "Cargar totales",
 };
 
 export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps) {
-  const nameId = useId();
-  const errorId = useId();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [nameMissing, setNameMissing] = useState(false);
+  const [step, setStep] = useState<Step>({ name: "search" });
+  const [query, setQuery] = useState("");
+  // Cambia en cada apertura, para no heredar lo que se escribió en la anterior.
+  const [session, setSession] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const viewport = useVisualViewport();
+  const typedName = query.trim();
 
   function handleOpenChange(nextOpen: boolean) {
+    // Cerrarlo a mitad de guardar dejaría creado un alimento sin que se vea.
+    if (saving) return;
     setOpen(nextOpen);
     if (nextOpen) {
-      setForm(EMPTY_FORM);
-      setNameMissing(false);
+      setSession((prev) => prev + 1);
+      setStep({ name: "search" });
+      setQuery("");
     }
   }
 
-  function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  function handleAdd(food: FoodItem) {
     // Mientras se cierra, un segundo toque agregaría el alimento otra vez.
     if (!open) return;
-    const name = form.name.trim();
-    if (!name) {
-      setNameMissing(true);
-      document.getElementById(nameId)?.focus();
-      return;
-    }
-
-    onAdd({
-      id: generateId(),
-      name,
-      grams: form.grams ?? 0,
-      calories: form.calories ?? 0,
-      protein: form.protein ?? 0,
-      carbs: form.carbs ?? 0,
-      fat: form.fat ?? 0,
-      confidence: 1,
-    });
+    onAdd(food);
     setOpen(false);
   }
 
-  function valueFieldProps(field: FoodValueField) {
-    return {
-      value: form[field],
-      max: FOOD_LIMITS[field],
-      onChange: (value: number | null) => setForm((prev) => ({ ...prev, [field]: value })),
-    };
+  function goToSearch() {
+    setStep({ name: "search" });
   }
 
   return (
@@ -97,54 +80,85 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
           </Button>
         }
       />
+      {/* Ocupa solo lo que deja libre el teclado: arriba en el teléfono, y si no al medio. */}
       <DialogContent
         showCloseButton={false}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        style={
+          viewport
+            ? ({
+                "--visible-top": `${viewport.top}px`,
+                "--visible-height": `${viewport.height}px`,
+              } as React.CSSProperties)
+            : undefined
+        }
+        className={cn(
+          "top-[calc(var(--visible-top,0px)+1rem)] flex max-h-[calc(var(--visible-height,100dvh)-2rem)] translate-y-0 flex-col overflow-y-auto sm:top-[calc(var(--visible-top,0px)+var(--visible-height,100dvh)/2)] sm:-translate-y-1/2",
+          step.name === "search" && "h-136"
+        )}
       >
-        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>Agregar alimento</DialogTitle>
-          </DialogHeader>
+        <div className="-my-2 -mr-2 flex shrink-0 items-center justify-between">
+          <DialogTitle>{STEP_TITLES[step.name]}</DialogTitle>
+          <DialogClose
+            render={
+              <Button type="button" variant="ghost" size="icon" aria-label="Cerrar" disabled={saving}>
+                <X />
+              </Button>
+            }
+          />
+        </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={nameId} className="text-xs text-muted-foreground">
-              Nombre
-            </Label>
-            <Input
-              id={nameId}
-              value={form.name}
-              maxLength={MAX_FOOD_NAME_LENGTH}
-              onChange={(e) => {
-                setForm({ ...form, name: e.target.value });
-                setNameMissing(false);
-              }}
-              placeholder="Ej: Manzana"
-              aria-invalid={nameMissing}
-              aria-describedby={nameMissing ? errorId : undefined}
-              autoFocus
+        <StepContent key={`${session}-${step.name}`} fitsDialog={step.name === "search"}>
+          {step.name === "search" && (
+            <FoodSearchStep
+              query={query}
+              onQueryChange={setQuery}
+              onSelect={(food) => setStep({ name: "amount", food })}
+              onCreate={() => setStep({ name: "create" })}
+              onManualEntry={() => setStep({ name: "manual" })}
             />
-            {nameMissing && (
-              <p id={errorId} role="alert" className="text-xs text-destructive">
-                Escribí el nombre del alimento.
-              </p>
-            )}
-          </div>
-          <NumberField label="Cantidad (g)" {...valueFieldProps("grams")} />
-          <div className="grid grid-cols-2 gap-3">
-            <NumberField label="Calorías" {...valueFieldProps("calories")} />
-            <NumberField label="Proteínas (g)" {...valueFieldProps("protein")} />
-            <NumberField label="Carbohidratos (g)" {...valueFieldProps("carbs")} />
-            <NumberField label="Grasas (g)" {...valueFieldProps("fat")} />
-          </div>
-
-          <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>
-              Cancelar
-            </DialogClose>
-            <Button type="submit">Agregar</Button>
-          </DialogFooter>
-        </form>
+          )}
+          {step.name === "amount" && (
+            <FoodAmountStep food={step.food} onAdd={handleAdd} onBack={goToSearch} />
+          )}
+          {step.name === "create" && (
+            <CustomFoodForm
+              initialName={typedName}
+              onSaved={(food) => {
+                setSaving(false);
+                setStep({ name: "amount", food });
+              }}
+              onSavingChange={setSaving}
+              onCancel={goToSearch}
+            />
+          )}
+          {step.name === "manual" && (
+            <ManualFoodStep initialName={typedName} onAdd={handleAdd} onBack={goToSearch} />
+          )}
+        </StepContent>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Deja listo para escribir el primer campo vacío: así el teclado no se cierra entre pasos. */
+function StepContent({
+  fitsDialog,
+  children,
+}: {
+  /** No crece más que el diálogo: el paso tiene su propia lista que se desplaza. */
+  fitsDialog: boolean;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const inputs = Array.from(ref.current?.querySelectorAll("input") ?? []);
+    (inputs.find((input) => !input.value) ?? inputs[0])?.focus();
+  }, []);
+
+  return (
+    <div ref={ref} className={cn("flex flex-1 flex-col gap-3", fitsDialog && "min-h-0")}>
+      {children}
+    </div>
   );
 }

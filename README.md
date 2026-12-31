@@ -33,6 +33,12 @@ Meals, custom foods and nutrition goals are stored in the browser's IndexedDB, o
 * They are not synced between devices, or between browsers on the same device.
 * After the first save the app asks the browser to keep the data even when the device is low on space. The browser may decline.
 
+### Adding foods by hand
+
+The add food dialog searches the USDA catalog and the custom foods together, on the device and without a connection. It ignores accents, word order, plurals and quantities ("2 huevos", "100 g de pollo"), tolerates a typo when nothing else matches, and otherwise shows the closest foods with a notice. The first word typed says which food it is and every other word has to describe it: a food that only contains one of them, such as a sandwich for "pan con manteca" or a pudding made with milk for "banana con leche", also counts as closest. Your own foods that contain everything you typed go first, followed by the ones in the catalog, which are never hidden. Powders and concentrates go after ready foods unless they are asked for. "Sin X" is treated as one term, so "sin sal" never matches foods with salt. After choosing a food only the grams are needed: calories, macros and fiber are calculated from its values per 100 g. If a food is missing it can be created there, and entering the totals directly is still possible.
+
+`lib/foods/everyday.ts` lists the common foods that are shown first, and the local names of some of them ("asado", "tuco", "coca"). They are matched by their original USDA name, so check that they still exist after updating the catalog.
+
 ### Custom foods and fiber
 
 * Custom foods are created, edited and deleted in the settings page, with their values per 100 g. They have their own IndexedDB database (`nutrisnap-foods`), so the version of the meals database does not change and an older copy of the app saved for offline use can still open it. Changing or deleting one never modifies meals that were already saved.
