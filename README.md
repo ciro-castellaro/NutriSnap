@@ -31,7 +31,7 @@ Open http://localhost:3000.
 ```text
 app/            # routes (App Router): dashboard, meals, settings, api/analyze-food
 components/     # UI components (ui/, meals/, nutrition/, dashboard/)
-lib/            # business logic: ai/, db/, auth/, nutrition/
+lib/            # business logic: ai/, db/, auth/, images/, nutrition/
 prisma/         # schema and migrations
 types/          # shared types
 ```
