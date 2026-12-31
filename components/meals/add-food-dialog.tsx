@@ -42,12 +42,18 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ name: "search" });
   const [query, setQuery] = useState("");
+  // Cambia en cada apertura, para no heredar lo que se escribió en la anterior.
+  const [session, setSession] = useState(0);
+  const [saving, setSaving] = useState(false);
   const viewport = useVisualViewport();
   const typedName = query.trim();
 
   function handleOpenChange(nextOpen: boolean) {
+    // Cerrarlo a mitad de guardar dejaría creado un alimento sin que se vea.
+    if (saving) return;
     setOpen(nextOpen);
     if (nextOpen) {
+      setSession((prev) => prev + 1);
       setStep({ name: "search" });
       setQuery("");
     }
@@ -94,14 +100,14 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
           <DialogTitle>{STEP_TITLES[step.name]}</DialogTitle>
           <DialogClose
             render={
-              <Button type="button" variant="ghost" size="icon" aria-label="Cerrar">
+              <Button type="button" variant="ghost" size="icon" aria-label="Cerrar" disabled={saving}>
                 <X />
               </Button>
             }
           />
         </div>
 
-        <StepContent key={step.name}>
+        <StepContent key={`${session}-${step.name}`}>
           {step.name === "search" && (
             <FoodSearchStep
               query={query}
@@ -117,7 +123,11 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
           {step.name === "create" && (
             <CustomFoodForm
               initialName={typedName}
-              onSaved={(food) => setStep({ name: "amount", food })}
+              onSaved={(food) => {
+                setSaving(false);
+                setStep({ name: "amount", food });
+              }}
+              onSavingChange={setSaving}
               onCancel={goToSearch}
             />
           )}
