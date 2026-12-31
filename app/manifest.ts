@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
+    lang: "es-AR",
     name: "NutriSnap",
     short_name: "NutriSnap",
     description: "Registrá tus comidas y estimá calorías con una foto.",
