@@ -20,6 +20,9 @@ export function MealEditForm({ meal, onSaved }: MealEditFormProps) {
   const [saving, setSaving] = useState(false);
 
   async function handleSave() {
+    // En iOS tocar el botón no saca el foco del campo: se cierra la edición en curso para
+    // que vaciarlo después no vuelva a los valores anteriores a guardar.
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     setSaving(true);
     try {
       const result = await updateMealAction({

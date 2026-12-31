@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import {
   FOOD_LIMITS,
   MAX_FOOD_NAME_LENGTH,
+  isZeroQuantity,
   scaleFood,
   type FoodValueField,
 } from "@/lib/nutrition/food-values";
@@ -25,40 +26,27 @@ const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
 export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
   const nameId = useId();
-  // Valores desde los que se recalcula al cambiar los gramos.
-  const [base, setBase] = useState(food);
-  const [beforeEdit, setBeforeEdit] = useState({ food, base });
+  // Cómo estaba el alimento al entrar en el campo que se está editando.
+  const [snapshot, setSnapshot] = useState(food);
+  // Sin una cantidad original no hay proporción: escribirla no recalcula nada.
+  const [hadGrams] = useState(() => !isZeroQuantity(food.grams));
   const lowConfidence = food.confidence < LOW_CONFIDENCE_THRESHOLD;
 
-  // Un campo vacío es un paso intermedio: vuelve a lo que había antes de editarlo.
-  function restoreBeforeEdit() {
-    setBase(beforeEdit.base);
-    onChange(beforeEdit.food);
-  }
-
   function handleGramsChange(grams: number | null) {
-    if (grams === null) return restoreBeforeEdit();
-    onChange({ ...scaleFood(base, grams), name: food.name });
-  }
-
-  function handleGramsBlur() {
-    // Recién al terminar de escribir se conoce la cantidad de un alimento que no la tenía.
-    if (base.grams <= 0) setBase(food);
+    // Vacío o en cero es un paso intermedio al escribir: el alimento queda como estaba.
+    if (grams === null || isZeroQuantity(grams)) onChange(snapshot);
+    else onChange(hadGrams ? scaleFood(snapshot, grams) : { ...snapshot, grams });
   }
 
   function handleValueChange(field: FoodValueField, value: number | null) {
-    if (value === null) return restoreBeforeEdit();
-    const updated = { ...food, [field]: value };
-    // En 0 g los demás valores quedaron en cero: las proporciones siguen en la base.
-    setBase(food.grams <= 0 && base.grams > 0 ? { ...base, [field]: value } : updated);
-    onChange(updated);
+    onChange({ ...food, [field]: value ?? snapshot[field] });
   }
 
   function valueFieldProps(field: FoodValueField) {
     return {
       value: food[field],
       max: FOOD_LIMITS[field],
-      onFocus: () => setBeforeEdit({ food, base }),
+      onFocus: () => setSnapshot(food),
       onChange: (value: number | null) => handleValueChange(field, value),
     };
   }
@@ -102,7 +90,6 @@ export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
           label="Cantidad (g)"
           {...valueFieldProps("grams")}
           onChange={handleGramsChange}
-          onBlur={handleGramsBlur}
         />
 
         <div className="grid grid-cols-2 gap-3">

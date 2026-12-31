@@ -57,6 +57,8 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    // Mientras se cierra, un segundo toque agregaría el alimento otra vez.
+    if (!open) return;
     const name = form.name.trim();
     if (!name) {
       setNameMissing(true);

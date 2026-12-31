@@ -12,10 +12,9 @@ interface NumberFieldProps {
   /** Recibe null cuando el campo queda vacío. */
   onChange: (value: number | null) => void;
   onFocus?: () => void;
-  onBlur?: () => void;
 }
 
-export function NumberField({ label, value, max, onChange, onFocus, onBlur }: NumberFieldProps) {
+export function NumberField({ label, value, max, onChange, onFocus }: NumberFieldProps) {
   const id = useId();
   // Mientras se escribe se muestra el texto tal cual ("12,"), no el número.
   const [draft, setDraft] = useState<string | null>(null);
@@ -41,11 +40,12 @@ export function NumberField({ label, value, max, onChange, onFocus, onBlur }: Nu
         className="h-11 tabular-nums"
         value={draft ?? (value === null ? "" : formatFoodValue(value))}
         onChange={handleChange}
-        onFocus={onFocus}
-        onBlur={() => {
-          setDraft(null);
-          onBlur?.();
+        onFocus={(event) => {
+          // Así lo que se escribe reemplaza el valor anterior en vez de sumarse.
+          event.currentTarget.select();
+          onFocus?.();
         }}
+        onBlur={() => setDraft(null)}
       />
     </div>
   );
