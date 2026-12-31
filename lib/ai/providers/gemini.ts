@@ -38,6 +38,9 @@ export async function analyzeWithGemini(
     if (response.status === 403 || body.includes("API_KEY_INVALID")) {
       throw new ProviderError("invalid-key", response.status);
     }
+    if (body.includes("location is not supported")) {
+      throw new ProviderError("unsupported-region", response.status);
+    }
     throw errorFromStatus(response.status);
   }
 

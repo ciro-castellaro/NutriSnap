@@ -38,7 +38,7 @@ The app has no AI keys of its own. Each user adds at least one in the settings p
 
 * Keys are stored in the browser's `localStorage`, only on that device.
 * Photos are compressed in the browser and sent directly to the provider. Neither photos nor keys go through the app's server.
-* Providers with a saved key are tried in the order above; if one fails, the next one is used. The whole analysis has a 45-second limit.
+* Providers with a saved key are tried in the order above; if one fails, the next one is used. The whole analysis has a 90-second limit, shared between the providers.
 * Models are constants in `lib/ai/providers/`.
 
 ## Project Structure

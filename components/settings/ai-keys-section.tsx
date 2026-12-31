@@ -130,7 +130,13 @@ function ProviderKey({ provider, configured }: ProviderKeyProps) {
             type="password"
             className="h-9 flex-1"
             placeholder={replacing ? "Pegá la clave nueva" : "Pegá tu clave"}
-            autoComplete="off"
+            // No es una contraseña del usuario: que ni el navegador ni los gestores la
+            // autocompleten u ofrezcan guardarla.
+            autoComplete="new-password"
+            data-1p-ignore
+            data-bwignore
+            data-lpignore="true"
+            data-form-type="other"
             autoCapitalize="none"
             spellCheck={false}
             autoFocus={replacing}

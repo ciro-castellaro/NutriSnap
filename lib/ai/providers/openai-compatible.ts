@@ -1,6 +1,10 @@
 import type { RawFoodAnalysis } from "@/lib/ai/schema";
 import { FOOD_ANALYSIS_PROMPT } from "@/lib/ai/prompt";
-import type { AnalyzeFoodInput, ProviderCredentials } from "@/lib/ai/types";
+import {
+  ProviderError,
+  type AnalyzeFoodInput,
+  type ProviderCredentials,
+} from "@/lib/ai/types";
 import { errorFromStatus, parseFoodAnalysis } from "@/lib/ai/utils";
 
 interface OpenAICompatibleOptions extends ProviderCredentials {
@@ -37,7 +41,14 @@ export async function analyzeWithOpenAICompatible(
     signal,
   });
 
-  if (!response.ok) throw errorFromStatus(response.status);
+  if (!response.ok) {
+    // Groq responde 400 cuando el modelo no logró generar un JSON válido.
+    const body = await response.text();
+    if (body.includes("json_validate_failed")) {
+      throw new ProviderError("unreadable", response.status);
+    }
+    throw errorFromStatus(response.status);
+  }
 
   const data = await response.json();
   const choice = data?.choices?.[0];
