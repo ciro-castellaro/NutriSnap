@@ -1,6 +1,6 @@
 // Los días se calculan en la zona horaria del dispositivo.
 
-function startOfDay(date: Date, offsetDays = 0): Date {
+export function startOfDay(date: Date, offsetDays = 0): Date {
   // Se suma por calendario: con cambio de hora un día dura 23 o 25 horas.
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offsetDays);
 }
