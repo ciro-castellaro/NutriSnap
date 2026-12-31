@@ -27,6 +27,8 @@ const KIND_SCORE = 65;
 /** Hasta acá, la palabra acompaña: un ingrediente, una marca, cómo se preparó. */
 const NAME_SCORE = 60;
 const ALIAS_SCORE = 50;
+/** Ni describe al alimento: con qué se preparó, o de qué tiene menos. */
+const DETAIL_SCORE = 40;
 const ORIGINAL_NAME_SCORE = 30;
 /** Un sinónimo vale casi como la palabra del nombre a la que reemplaza. */
 const ALIAS_FACTOR = 0.95;
@@ -48,6 +50,10 @@ const ONE_WORD_SEGMENT_BONUS = 40;
 const EXTRA_WORD_PENALTY = 4;
 const MAX_LENGTH_PENALTY = 32;
 const BABY_FOOD_PENALTY = 30;
+/** Las achuras solo van primero si se piden. */
+const OFFAL_PENALTY = 60;
+/** Un plato armado va después del alimento solo. */
+const DISH_PENALTY = 10;
 /** "Caldo de pollo" es el listo para tomar, no el de cubitos. */
 const UNWANTED_FORM_PENALTY = 40;
 /** Lo que es otro alimento va después de todo lo que sí es el buscado. */
@@ -95,10 +101,23 @@ const PHRASES: Array<[RegExp, string]> = [
   [/\bsin t\.?a\.?c\.?c\b/g, "sin gluten"],
   [/\bmedias? lunas?\b/g, "medialuna"],
   [/\bbon o bon\b/g, "bombon"],
+  [/\b7 up\b/g, "7up"],
+  [/\bmil hojas\b/g, "milhojas"],
+  [/\bcaesar\b/g, "cesar"],
+  [/(?<!aceites |esteroles )\bvegetales\b/g, "verduras"],
 ];
 
 /** El corte con su grasa: no es una "carne magra". */
 const LEAN_AND_FAT = /\bmagr[oa] y grasa\b/g;
+
+/** "Queso en fetas" no es queso feta. */
+const SLICED = /\ben fetas?\b/g;
+/** En "hecho con leche", la leche no es lo que se come. */
+const MADE_WITH = /\b(?:hech|preparad|cocid|cocinad|frit)[oa]s? con ([^,]+)/g;
+/** Una sola palabra, como "sin azúcar": lo "reducido en azúcar" no es algo con azúcar. */
+const REDUCED_IN = /\b(?:baj|reducid)[oa]s? en ([a-z]+)/g;
+/** Después de la coma, otro plato que también lo tiene: "Pollo o pavo, ensalada César". */
+const OTHER_DISH = /, (?:con )?(?:ensalada|sandwich|sopa|guiso)\b[^,]*/g;
 
 /**
  * Comidas de acá que USDA no tiene. Solo sirve la palabra exacta, que puede ser de un
@@ -118,14 +137,19 @@ const PREPOSITION = /\s(?:a|al|con|de|del|en|para|sabor|sin|sobre|y)\s/;
 const CUTS =
   /^(?:ala|alita|bife|carne|clara|costilla|filet|lomo|muslo|pata|pechuga|yema)s? (?:y \w+ )?de (\w+)/;
 /** Un "pan de carne" no es un pan con carne, ni la "pasta de maní" es pasta. */
-const COMPOUND = /^(\w+)(?:, \w+)? (?:de|para) (\w+)/;
-const STAPLES = new Set(["bebida", "leche", "pan", "pasta", "queso", "yogur"]);
+const COMPOUND = /^(\w+)(?:,? \w+)? (?:de|para) (\w+(?: (?!con )\w+)*)/;
+const STAPLES = new Set(["bebida", "harina", "leche", "pan", "pasta", "queso", "yogur"]);
 /** Los que dicen qué es recién después de la coma: "Carne vacuna, peceto", "Postre, flan". */
 const CATEGORIES =
   /^(?:bebida|cafe|carne|cerdo|cereal|cordero|edulcorante|golosina|pavo|pollo|postre|ternera)\b/;
 /** Hay que prepararlos o diluirlos, salvo que el nombre diga que ya están listos. */
 const DRY_FORM =
   /\b(?:en polvo|en cubos?|(?<!en )sec[oa]s?\b|secad|deshidratad|concentrad|condensad|(?<!sin )mezcla)/;
+const OFFAL = new RegExp(
+  "^(?:carne|cerdo|cordero|pollo|ternera)\\b.*\\b(?:achuras|bazo|corazon|higados?|lengua|" +
+    "mollejas?|mondongo|pancreas|pulmon|rinon(?:es)?|sesos)\\b"
+);
+const DISH = /^[^,]* (?:con|y) /;
 const READY_FORM = /(?<!sin )(?:preparad|reconstituid)[oa]|\blist[oa]s? para/;
 
 interface Term {
@@ -148,11 +172,18 @@ interface Phrase {
 /** Si hay que prepararlo, o si dice que ya se preparó. */
 type Form = "dry" | "prepared" | null;
 
+/** Un detalle no describe al alimento: "hecho con leche", o una palabra que está solo en inglés. */
+const DETAIL = 0;
+/** Lo describe: un ingrediente a la vista, cómo es. */
+const DESCRIBES = 1;
+/** Dice qué alimento es. */
+const NAMES = 2;
+
 interface WordMatches {
   /** Cuánto coincide cada alimento con la palabra. */
   scores: Float32Array;
-  /** 1 en los alimentos que la palabra nombra, y 0 si solo los acompaña. */
-  names: Uint8Array;
+  /** Qué dice la palabra de cada alimento. */
+  roles: Uint8Array;
   /** Si la palabra existe tal cual. */
   isKnown: boolean;
 }
@@ -185,6 +216,14 @@ function getKindWords(name: string): string[] {
   return words.filter((word) => !/(?:[ai]d|frit|crud|magr)[oa]s?$/.test(word));
 }
 
+/** Las palabras que están en el nombre pero no describen al alimento. */
+function getDetailWords(name: string): string[] {
+  const text = normalizeText(name);
+  const details = [...text.matchAll(MADE_WITH)].map((match) => match[1]);
+  const dishes = text.match(OTHER_DISH) ?? [];
+  return [...details, ...(text.startsWith("lechuga") ? [] : dishes)].flatMap(toWords);
+}
+
 /** Para comparar nombres enteros sin que importen tildes, mayúsculas ni signos. */
 function toKey(text: string): string {
   return (normalizeText(text).match(/[a-z0-9%]+/g) ?? []).join(" ");
@@ -195,8 +234,11 @@ function toKey(text: string): string {
  * "sin especificar" no dice nada del alimento. "2%" conserva el signo: no es una cantidad.
  */
 function toWords(text: string): string[] {
-  const normalized = replacePhrases(normalizeText(text)).replace(LEAN_AND_FAT, "grasa");
-  const all = normalized.match(/\d+(?:[.,]\d+)?%|[a-z0-9]+/g) ?? [];
+  const normalized = replacePhrases(normalizeText(text))
+    .replace(LEAN_AND_FAT, "grasa")
+    .replace(SLICED, "feteado")
+    .replace(REDUCED_IN, "bajoEn$1");
+  const all = normalized.match(/\d+(?:[.,]\d+)?%|[a-z0-9]+(?:En[a-z]+)?/g) ?? [];
   const meaningful = all.filter((word) => !STOP_WORDS.has(word));
   const words: string[] = [];
   for (let i = 0; i < meaningful.length; i++) {
@@ -298,6 +340,7 @@ class FoodIndex {
   /** Lo que se suma a cada alimento sin importar qué se busque. */
   private readonly baseScores: Float32Array;
   private readonly forms: Form[] = [];
+  private readonly isDish: boolean[] = [];
   private readonly compounds: Array<RegExpExecArray | null> = [];
   private readonly foods: CatalogFood[];
   /** De cada sinónimo, en cuántos alimentos está y con qué palabras del nombre. */
@@ -349,9 +392,14 @@ class FoodIndex {
       if (score > (scores.get(word) ?? 0)) scores.set(word, score);
     };
     const kindStems = new Set(getKindWords(food.name).map(toStem));
+    const mainWords = new Set(toWords(food.name.split(",")[0]));
+    const detailWords = new Set(
+      getDetailWords(food.name).filter((word) => !mainWords.has(word))
+    );
     const scoreAt = (position: number) => {
       if (position === 0) return NAME_START_SCORE;
-      return kindStems.has(nameStems[position]) ? KIND_SCORE : NAME_SCORE;
+      if (kindStems.has(nameStems[position])) return KIND_SCORE;
+      return detailWords.has(nameWords[position]) ? DETAIL_SCORE : NAME_SCORE;
     };
 
     nameWords.forEach((word, i) => addWord(word, scoreAt(i)));
@@ -390,7 +438,9 @@ class FoodIndex {
     }
     this.baseScores[foodIndex] = getBaseScore(food, nameWords.length);
     this.forms[foodIndex] = getForm(food);
-    this.compounds[foodIndex] = COMPOUND.exec(normalizeText(food.name));
+    const name = normalizeText(food.name);
+    this.isDish[foodIndex] = DISH.test(name);
+    this.compounds[foodIndex] = CUTS.test(name) || isEveryday(food) ? null : COMPOUND.exec(name);
   }
 
   private addPhrase(foodIndex: number, words: string[], score: number) {
@@ -425,8 +475,11 @@ class FoodIndex {
     // "Sin azúcar" no dice qué alimento es.
     const foodWord = Math.max(0, words.findIndex((word) => !word.startsWith("sin ")));
     const isAnyFood = words[foodWord].startsWith("sin ");
-    const { names } = literal[foodWord];
-    const full = this.rank(sumIfAll(literal), names, words, limit, text);
+    // Cada palabra tiene que decir algo del alimento, y la primera, cuál es.
+    const isNamed = (food: number) =>
+      literal[foodWord].roles[food] === NAMES &&
+      literal.every(({ roles }) => roles[food] !== DETAIL);
+    const full = this.rank(sumIfAll(literal), isNamed, words, limit, text, "full");
     if (full.length > 0 && (isAnyFood || full[0].isNamed)) return toMatches("full", full);
 
     const similar = this.scoreWords(words, true);
@@ -434,7 +487,8 @@ class FoodIndex {
       .filter((word) => word.startsWith("sin "))
       .map((word) => this.scoreWord(word.slice(4), false));
     const sums = sumClosest(similar, unwanted);
-    const closest = this.rank(sums, similar[0].names, words, limit, text);
+    const isSimilar = (food: number) => similar[0].roles[food] === NAMES;
+    const closest = this.rank(sums, isSimilar, words, limit, text, "closest");
     if (closest.length > 0) return toMatches("closest", closest);
 
     // Quizás la primera palabra no era el alimento: "matambre de cerdo", "sobrecito de azúcar".
@@ -453,7 +507,7 @@ class FoodIndex {
 
   private scoreWord(word: string, allowTypos: boolean): WordMatches {
     const scores = new Float32Array(this.foods.length);
-    const names = new Uint8Array(this.foods.length);
+    const roles = new Uint8Array(this.foods.length);
     const stem = toStem(word);
     const equivalents = (EQUIVALENTS.get(stem) ?? []).map(([text, factor]) => ({
       stem: toStem(text),
@@ -470,7 +524,10 @@ class FoodIndex {
     const addTerm = ({ postings }: Term, factor: number) => {
       for (let i = 0; i < postings.length; i += 2) {
         addScore(postings[i], postings[i + 1] * factor);
-        if (postings[i + 1] > NAME_SCORE) names[postings[i]] = 1;
+        let role = DETAIL;
+        if (postings[i + 1] > NAME_SCORE) role = NAMES;
+        else if (postings[i + 1] > DETAIL_SCORE) role = DESCRIBES;
+        roles[postings[i]] = Math.max(roles[postings[i]], role);
       }
     };
 
@@ -483,9 +540,14 @@ class FoodIndex {
       } else if (equivalent) similar.push({ term, factor: equivalent.factor });
       else if (term.text.startsWith(word)) prefixes.push(term);
     }
-    if (stem === "hervid") this.addWetCooking(similar, addScore);
+    if (stem === "hervid") {
+      this.addWetCooking(similar, (food, score) => {
+        addScore(food, score);
+        roles[food] = Math.max(roles[food], DESCRIBES);
+      });
+    }
     else similar.forEach(({ term, factor }) => addTerm(term, factor));
-    if (isNotInUsda(word)) return { scores, names, isKnown };
+    if (isNotInUsda(word)) return { scores, roles, isKnown };
 
     // "sin sal" ya está completo: no es el comienzo de "sin salsa".
     if (!isKnown || !word.startsWith("sin ")) {
@@ -505,7 +567,7 @@ class FoodIndex {
     }
     // Una palabra que existe está bien escrita: "pollo" no es "polvo".
     if (allowTypos && !isKnown) this.addTypos(word, addTerm);
-    return { scores, names, isKnown };
+    return { scores, roles, isKnown };
   }
 
   private addTypos(word: string, addTerm: (term: Term, factor: number) => void) {
@@ -556,14 +618,18 @@ class FoodIndex {
   }
 
   /**
-   * Las palabras de estos nombres valen solo si se está escribiendo ese nombre: "vaca" lleva a
-   * la "carne de vaca", pero "leche de vaca" no.
+   * Las palabras de estos nombres valen solo si se está escribiendo ese nombre, desde el
+   * principio y en orden: "vaca" lleva a la "carne de vaca", pero "leche de vaca" no.
    */
   private addPhrases(words: string[], matches: WordMatches[]) {
     const stems = words.map(toStem);
     const typed = ` ${stems.join(" ")} `;
     for (const phrase of this.phrases.values()) {
-      const isStarted = stems[0] === phrase.stems[0];
+      const isStarted = words.every(
+        (word, i) =>
+          stems[i] === phrase.stems[i] ||
+          (i > 0 && i === words.length - 1 && phrase.words[i]?.startsWith(word))
+      );
       if (!isStarted && !typed.includes(` ${phrase.stems.join(" ")} `)) continue;
       const isName = phrase.score > NAME_SCORE;
       words.forEach((word, i) => {
@@ -572,7 +638,7 @@ class FoodIndex {
         const score = Math.min(phrase.score, NAME_SCORE) * (isWhole ? 1 : PREFIX_FACTOR);
         for (const food of phrase.foodIndexes) {
           matches[i].scores[food] = Math.max(matches[i].scores[food], score);
-          if (isName) matches[i].names[food] = 1;
+          matches[i].roles[food] = isName ? NAMES : Math.max(matches[i].roles[food], DESCRIBES);
         }
       });
     }
@@ -580,16 +646,18 @@ class FoodIndex {
 
   private rank(
     scores: Float32Array,
-    names: Uint8Array,
+    isSought: (foodIndex: number) => boolean,
     words: string[],
     limit: number,
-    text: string
+    text: string,
+    quality: MatchQuality
   ): RankedFood[] {
     const key = toKey(text);
     const segment = toStems(text);
     const segmentBonus = segment.includes(" ") ? MAIN_SEGMENT_BONUS : ONE_WORD_SEGMENT_BONUS;
     const typed = segment.split(" ");
     const hasAddition = / con /.test(text) && !COMPOUND.test(text);
+    const isAskingForDish = words.length === 1 || / (?:con|y) /.test(text);
     const unwantedForm: Form = asksForDryForm(text) ? "prepared" : "dry";
     const matches: RankedFood[] = [];
     scores.forEach((wordsScore, i) => {
@@ -599,8 +667,12 @@ class FoodIndex {
       if (isWholeName) score += WHOLE_NAME_BONUS;
       else if (this.mainSegments[i] === segment) score += segmentBonus;
       // A los propios les puso el nombre quien busca.
-      let isNamed = isWholeName || names[i] === 1 || this.foods[i].source === "custom";
-      if (!isWholeName && hasAddition && isOtherCompound(this.compounds[i], typed)) isNamed = false;
+      let isNamed = isWholeName || isSought(i) || this.foods[i].source === "custom";
+      const compound = this.compounds[i];
+      if (!isWholeName && compound && isOtherCompound(compound, typed, hasAddition, quality)) {
+        isNamed = false;
+      }
+      if (!isAskingForDish && this.isDish[i]) score -= DISH_PENALTY;
       if (!isWholeName && this.forms[i] === unwantedForm) {
         score -= UNWANTED_FORM_PENALTY;
         // "Tomate con aceite" no son los tomates secos en aceite, ni una sopa es su polvo.
@@ -618,13 +690,19 @@ function toMatches(quality: MatchQuality, ranked: RankedFood[]): FoodMatches {
 }
 
 /**
- * Si se escribió "X con Y" y el alimento es "X de Z": otra cosa, salvo que Z sea lo que se
- * escribió y se trate de un plato ("ensalada con atún").
+ * Si el alimento es "X de Z" y no se escribió Z es otra cosa: "leche light" no es "leche de
+ * soja". Tampoco un "pan con carne" es un "pan de carne", pero sí un plato ("ensalada con atún").
  */
-function isOtherCompound(compound: RegExpExecArray | null, typed: string[]): boolean {
-  if (!compound) return false;
-  const [, head, of] = compound;
-  return STAPLES.has(head) || !typed.includes(toStem(of));
+function isOtherCompound(
+  [, head, of]: RegExpExecArray,
+  typed: string[],
+  hasAddition: boolean,
+  quality: MatchQuality
+): boolean {
+  if (hasAddition && STAPLES.has(head)) return true;
+  // Entre los parecidos no hace falta: "dulce de membrillo" se parece al dulce de leche.
+  if (typed.length === 1 || (quality === "closest" && !hasAddition)) return false;
+  return !toStems(of).split(" ").some((stem) => typed.includes(stem));
 }
 
 function isEveryday(food: CatalogFood | undefined): boolean {
@@ -646,10 +724,10 @@ function sumClosest([first, ...rest]: WordMatches[], unwanted: WordMatches[]): F
     // Al que pide algo "sin azúcar" no le sirve lo que la tiene en el nombre.
     if (unwanted.some(({ scores }) => scores[food] > ORIGINAL_NAME_SCORE)) return 0;
     let total = firstScore;
-    for (const { scores, isKnown } of rest) {
-      if (scores[food] === 0) {
+    for (const { scores, roles, isKnown } of rest) {
+      if (scores[food] === 0 || roles[food] === DETAIL) {
         // "Wok de verduras" no se parece al aceite para wok.
-        if (first.names[food] === 0) return 0;
+        if (first.roles[food] !== NAMES && scores[food] === 0) return 0;
         continue;
       }
       total += scores[food];
@@ -679,7 +757,9 @@ function getBaseScore(food: CatalogFood, nameWordCount: number): number {
   if (everydayRank !== null) return EVERYDAY_BONUS + everydayRank * EVERYDAY_RANK_BONUS;
   const lengthPenalty = Math.min((nameWordCount - 1) * EXTRA_WORD_PENALTY, MAX_LENGTH_PENALTY);
   const babyPenalty = /bebé|infantil/i.test(food.name) ? BABY_FOOD_PENALTY : 0;
-  return -lengthPenalty - babyPenalty;
+  const name = normalizeText(food.name);
+  const offalPenalty = OFFAL.test(name) ? OFFAL_PENALTY : 0;
+  return -lengthPenalty - babyPenalty - offalPenalty;
 }
 
 /** Los de todos los días y los propios se muestran tal como están. */

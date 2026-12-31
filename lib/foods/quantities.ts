@@ -3,11 +3,9 @@ const TENS =
   "diez|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa";
 const HUNDREDS =
   "cien|ciento|(?:dos|tres|cuatro|seis|sete|ocho|nove)cient[oa]s|quinient[oa]s|mil";
-/** "Ciento cincuenta" y "treinta y cinco". */
-const COMPOUND_NUMBERS =
-  `(?:${HUNDREDS})(?: (?:${TENS})(?: y (?:${UNITS}))?)?|(?:${TENS})(?: y (?:${UNITS}))?`;
+const TENS_AND_UNITS = `(?:${TENS})(?: y (?:${UNITS}))?`;
 const NUMBER_WORDS =
-  `${COMPOUND_NUMBERS}|` +
+  `${TENS_AND_UNITS}|` +
   "un|una|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|once|doce|trece|catorce|" +
   "dieciseis|diecisiete|dieciocho|diecinueve|" +
   "medio|media|cuarto";
@@ -20,7 +18,9 @@ const CONTAINERS =
 const ANY_UNIT = `(?:${MEASURES}|${CONTAINERS})(?:es|s)?`;
 /** "2%" es parte del nombre, y "00" y "000" son tipos de harina. */
 const DIGITS = "(?!00)\\d+(?:[.,/]\\d+)*(?! ?%)";
-const NUMBER = `(?:(?:x ?)?${DIGITS}|(?:${NUMBER_WORDS})(?= ))`;
+/** "Ciento cincuenta gramos". Sin una medida no es una cantidad: "mil hojas". */
+const BIG_NUMBER = `(?:${HUNDREDS})(?: ${TENS_AND_UNITS})?(?= ${ANY_UNIT}(?![a-z0-9]))`;
+const NUMBER = `(?:(?:x ?)?${DIGITS}|${BIG_NUMBER}|(?:${NUMBER_WORDS})(?= ))`;
 const AND_HALF = "(?: y (?:medi[oa]|cuarto))?";
 
 /**
@@ -44,7 +44,7 @@ const AMOUNT = createAmount(ANY_UNIT);
  */
 const LEADING_UNIT = new RegExp(`^(?:fetas? de|(?!feta)${ANY_UNIT}(?: de)?) (?=.)`);
 const ONLY_UNIT = new RegExp(`^${ANY_UNIT}(?: de)?$`);
-const TRAILING_UNIT = new RegExp(`(?<=.)(?<! en) (?!feta)${ANY_UNIT}$`);
+const TRAILING_UNIT = new RegExp(`(?<=.)(?<! en| al) (?!feta)${ANY_UNIT}$`);
 
 /**
  * Saca cuánto se comió y deja qué: "2 huevos", "100 g de pollo" o "arroz con 2 huevos". Recibe
