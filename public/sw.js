@@ -7,7 +7,7 @@ const PAGES = ["/", "/meals", "/meals/new", "/meals/detail", "/settings"];
 const OFFLINE_URL = "/offline.html";
 // La base de alimentos. Lo actualiza scripts/foods/build.mjs: el nombre lleva un hash del
 // contenido, así que solo se descarga cuando cambian los datos.
-const FOODS_URL = "/foods/catalog-8ed373e98426.json";
+const FOODS_URL = "/foods/catalog-8b034ca6f9dd.json";
 
 const SAVE_FOODS = "save-foods";
 
