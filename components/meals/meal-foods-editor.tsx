@@ -14,8 +14,6 @@ interface MealFoodsEditorProps {
   mealType: MealType;
   onFoodsChange: (foods: FoodItem[]) => void;
   onMealTypeChange: (mealType: MealType) => void;
-  /** Cuántas veces se guardó la comida desde que se abrió. */
-  saveCount?: number;
 }
 
 /** Tipo de comida, alimentos y total: lo común entre registrar y editar una comida. */
@@ -24,7 +22,6 @@ export function MealFoodsEditor({
   mealType,
   onFoodsChange,
   onMealTypeChange,
-  saveCount = 0,
 }: MealFoodsEditorProps) {
   const totals = sumFoodTotals(foods);
 
@@ -65,7 +62,6 @@ export function MealFoodsEditor({
               food={food}
               onChange={updateFood}
               onRemove={() => removeFood(food.id)}
-              saveCount={saveCount}
             />
           ))}
         </div>

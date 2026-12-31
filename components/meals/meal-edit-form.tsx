@@ -18,9 +18,11 @@ export function MealEditForm({ meal, onSaved }: MealEditFormProps) {
   const [foods, setFoods] = useState(() => meal.foods.map(normalizeFood));
   const [mealType, setMealType] = useState(meal.mealType);
   const [saving, setSaving] = useState(false);
-  const [saveCount, setSaveCount] = useState(0);
 
   async function handleSave() {
+    // En iOS tocar el botón no saca el foco del campo: se cierra la edición en curso para
+    // que vaciarlo después no vuelva a los valores anteriores a guardar.
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     setSaving(true);
     try {
       const result = await updateMealAction({
@@ -33,7 +35,6 @@ export function MealEditForm({ meal, onSaved }: MealEditFormProps) {
         return;
       }
       toast.success("Comida actualizada");
-      setSaveCount((count) => count + 1);
       onSaved(mealType);
     } catch {
       toast.error("No pudimos guardar los cambios. Probá de nuevo.");
@@ -49,7 +50,6 @@ export function MealEditForm({ meal, onSaved }: MealEditFormProps) {
         mealType={mealType}
         onFoodsChange={setFoods}
         onMealTypeChange={setMealType}
-        saveCount={saveCount}
       />
 
       <Button

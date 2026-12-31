@@ -2,10 +2,13 @@ import type { FoodItem } from "@/types/nutrition";
 
 export type FoodValueField = "grams" | "calories" | "protein" | "carbs" | "fat";
 
-/** Máximos por alimento: alcanzan para cualquier porción real y frenan errores de tipeo. */
+/**
+ * Máximos por alimento, para frenar errores de tipeo. Las calorías son las de 5000 g de
+ * grasa pura: así ningún alimento real choca con un máximo al cambiar su cantidad.
+ */
 export const FOOD_LIMITS: Record<FoodValueField, number> = {
   grams: 5000,
-  calories: 20000,
+  calories: 45000,
   protein: 5000,
   carbs: 5000,
   fat: 5000,
@@ -19,7 +22,7 @@ function roundValue(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-/** Con un decimal como mucho y coma, como se escribe en español. */
+/** Para mostrar: con un decimal como mucho y coma, como se escribe en español. */
 export function formatFoodValue(value: number): string {
   return String(roundValue(value)).replace(".", ",");
 }
@@ -44,21 +47,20 @@ function toDecimalText(text: string): string {
 /** Convierte lo escrito a número, sin pasar de `max`. Devuelve null si no hay ninguno. */
 export function parseFoodValue(text: string, max: number): number | null {
   if (!isFoodValueText(text) || !/\d/.test(text)) return null;
-  return Math.min(roundValue(Number(toDecimalText(text))), max);
+  return Math.min(Number(toDecimalText(text)), max);
 }
 
-/**
- * Lleva `base` a otra cantidad en gramos. No redondea, y hay que partir siempre
- * de la misma base: así ir y volver entre cantidades no acumula error.
- */
-export function scaleFood(base: FoodItem, grams: number): FoodItem {
-  // Sin una cantidad de referencia no hay proporción que aplicar.
-  if (base.grams <= 0) return { ...base, grams };
+/** Si la cantidad se mostraría como cero. */
+export function isZeroQuantity(grams: number): boolean {
+  return roundValue(grams) <= 0;
+}
 
+/** Lleva `food`, que tiene que tener gramos, a otra cantidad con las mismas proporciones. */
+export function scaleFood(food: FoodItem, grams: number): FoodItem {
   const scale = (field: FoodValueField) =>
-    Math.min((base[field] * grams) / base.grams, FOOD_LIMITS[field]);
+    Math.min((food[field] * grams) / food.grams, FOOD_LIMITS[field]);
   return {
-    ...base,
+    ...food,
     grams,
     calories: scale("calories"),
     protein: scale("protein"),
@@ -67,12 +69,12 @@ export function scaleFood(base: FoodItem, grams: number): FoodItem {
   };
 }
 
-/** Deja los valores como se muestran: finitos, dentro de los máximos y redondeados. */
+/** Deja los valores finitos y dentro de los máximos. No redondea: eso es solo al mostrarlos. */
 export function normalizeFood<T extends Omit<FoodItem, "id">>(food: T): T {
   const normalized = { ...food };
   for (const field of FIELDS) {
     const value = Number.isFinite(food[field]) ? food[field] : 0;
-    normalized[field] = roundValue(Math.min(Math.max(value, 0), FOOD_LIMITS[field]));
+    normalized[field] = Math.min(Math.max(value, 0), FOOD_LIMITS[field]);
   }
   return normalized;
 }
