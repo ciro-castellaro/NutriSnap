@@ -58,7 +58,7 @@ The app has no AI keys of its own. To analyze photos, each user adds at least on
 The app ships with 13,291 foods from [USDA FoodData Central](https://fdc.nal.usda.gov/), with Spanish names and values per 100 g. The data is in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). Source: U.S. Department of Agriculture, Agricultural Research Service, FoodData Central.
 
 * Datasets: Foundation Foods (2026-10-29), SR Legacy (2018-04) and Survey Foods/FNDDS (2024-10-31). Branded Foods is not included.
-* Each food keeps its FDC ID and its original name. Foods without calories, protein, carbohydrates or fat are left out, and missing fiber stays empty: nothing is estimated. When two datasets have the same food, one whole row is kept, preferring the one that reports fiber.
+* Each food keeps its FDC ID and its original name. Foods without calories, protein, carbohydrates or fat are left out, and missing fiber stays empty: nothing is estimated. Fiber measured with AOAC 2011.25 is not used, because it is not comparable with the rest. When two datasets have the same food, one whole row is kept, preferring the one that reports fiber.
 * It is a static file, `public/foods/catalog-<hash>.json` (2 MB, about 440 KB compressed). The service worker saves it on the first visit and downloads it again only when its contents change; while a new version is slow to arrive, the saved one is used. It is separate from the user's data, so updating it never touches saved meals.
 
 To update it when USDA publishes a new version, or after editing a translation:

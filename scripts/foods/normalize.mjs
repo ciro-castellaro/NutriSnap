@@ -8,8 +8,8 @@ const ENERGY = [1008, 2048, 2047];
 const PROTEIN = [1003];
 const CARBS = [1005];
 const FAT = [1004];
-// 2033 es la misma fibra total medida con un método más nuevo (AOAC 2011.25).
-const FIBER = [1079, 2033];
+// 2033 no sirve de reemplazo: su método (AOAC 2011.25) da mucho más en alimentos con almidón.
+const FIBER = [1079];
 const WATER = [1051];
 
 const STATE_WORDS =
