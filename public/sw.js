@@ -27,11 +27,11 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
+      await self.clients.claim();
       const names = await caches.keys();
       await Promise.all(
         names.filter((name) => name.startsWith(LEGACY_CACHE_PREFIX)).map((name) => caches.delete(name))
       );
-      await self.clients.claim();
     })()
   );
 });
@@ -53,11 +53,11 @@ self.addEventListener("fetch", (event) => {
 });
 
 async function respondToNavigation(event, path) {
-  const network = fetch(event.request);
+  const network = fetchPage(event.request, path);
 
   // Sigue aunque ya se haya respondido con la copia: con una conexión lenta
   // también hay que enterarse de que se publicó una versión nueva.
-  const copy = network.then((response) => (isCacheable(response) ? response.clone() : null));
+  const copy = network.then((response) => (response.ok ? response.clone() : null));
   event.waitUntil(copy.then((response) => response && refreshCopy(path, response)).catch(() => {}));
 
   const response = await settleInTime(network);
@@ -71,7 +71,7 @@ async function respondToNavigation(event, path) {
   } catch {
     return (
       (await matchCopy(OFFLINE_URL)) ??
-      (await caches.match(OFFLINE_URL, { cacheName: FALLBACK_CACHE, ignoreVary: true })) ??
+      (await matchCache(OFFLINE_URL, { cacheName: FALLBACK_CACHE })) ??
       Response.error()
     );
   }
@@ -79,10 +79,9 @@ async function respondToNavigation(event, path) {
 
 // Navegación interna de Next: pide el contenido de la página (RSC), no el HTML.
 async function respondToRouter(request, path) {
-  const network = fetch(request);
-
   // Nadie está esperando un prefetch: aunque tarde, sirve.
   const isPrefetch = request.headers.has("Next-Router-Prefetch");
+  const network = isPrefetch ? fetch(request) : fetchPage(request, path);
   const response = isPrefetch ? await network.catch(() => null) : await settleInTime(network);
   if (response) return response;
 
@@ -96,8 +95,29 @@ async function respondToRouter(request, path) {
 // El nombre incluye un hash del contenido: si está guardado, es el correcto. Se
 // busca en todas las copias por las pestañas que siguen abiertas con la anterior.
 async function respondToAsset(request) {
-  const cached = await caches.match(request, { ignoreSearch: true, ignoreVary: true });
-  return cached ?? fetch(request);
+  return (await matchCache(request, { ignoreSearch: true })) ?? fetch(request);
+}
+
+/**
+ * Pide una página y, si es de la app, espera a tenerla entera: una conexión que se
+ * corta o se cuelga a mitad de la descarga también tiene que terminar en la copia.
+ */
+async function fetchPage(request, path) {
+  const response = await fetch(request);
+  if (!PAGES.includes(path) || !isCacheable(response)) return response;
+  return new Response(await response.arrayBuffer(), {
+    status: response.status,
+    headers: response.headers,
+  });
+}
+
+/** Si el almacenamiento falla es como no tener nada guardado: la app sigue por la red. */
+async function matchCache(key, options) {
+  try {
+    return await caches.match(key, { ignoreVary: true, ...options });
+  } catch {
+    return undefined;
+  }
 }
 
 /** Respuesta de la red, o null si falla, da error del servidor o tarda demasiado. */
@@ -135,6 +155,7 @@ async function listCopies() {
   for (const name of await caches.keys()) {
     if (!name.startsWith(CACHE_PREFIX)) continue;
     // La página sin conexión se guarda al final: si está, la copia está completa.
+    // Acá un error de lectura no se ignora: haría pasar una copia sana por incompleta.
     const isComplete = await caches.match(OFFLINE_URL, { cacheName: name, ignoreVary: true });
     (isComplete ? complete : incomplete).push(name);
   }
@@ -142,10 +163,11 @@ async function listCopies() {
 }
 
 async function matchCopy(key) {
-  const cacheName = (await listCopies()).complete.at(-1);
+  const copies = await listCopies().catch(() => null);
+  const cacheName = copies?.complete.at(-1);
   if (!cacheName) return null;
 
-  const response = await caches.match(key, { cacheName, ignoreVary: true });
+  const response = await matchCache(key, { cacheName });
   if (!response) return null;
 
   // Una respuesta nueva toma la URL del pedido (con su ?id=...) y no la guardada.
@@ -157,10 +179,12 @@ async function matchCopy(key) {
 async function refreshCopy(path, response) {
   if (!PAGES.includes(path)) return;
   const latest = await response.text();
-  await saveCopy(async () => {
-    const cached = await matchCopy(path);
-    return !cached || (await cached.text()) !== latest;
-  });
+  await saveCopy(async () => !(await isSaved(path, latest)));
+}
+
+async function isSaved(path, html) {
+  const cached = await matchCopy(path);
+  return cached !== null && (await cached.text().catch(() => null)) === html;
 }
 
 // Al actualizarse conviven dos service workers (el activo y el que se instala): el
@@ -181,7 +205,14 @@ async function saveFallback() {
 
 async function downloadCopy() {
   // Se descarga todo antes de guardar: si algo falla queda la copia anterior.
-  const entries = (await Promise.all(PAGES.map(downloadPage))).flat();
+  const pages = await Promise.all(PAGES.map(downloadPage));
+
+  // Guardar dos veces la misma versión borraría la anterior, que pueden estar usando
+  // pestañas abiertas.
+  const saved = await Promise.all(pages.map(([{ key, html }]) => isSaved(key, html)));
+  if (saved.every(Boolean)) return;
+
+  const entries = pages.flat();
   const assets = new Set();
   for (const { html } of entries) {
     for (const [asset] of html?.matchAll(/\/_next\/static\/[^"'\\\s<>)]+/g) ?? []) assets.add(asset);
