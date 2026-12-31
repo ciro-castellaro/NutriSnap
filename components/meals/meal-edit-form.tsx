@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FoodCard } from "@/components/meals/food-card";
 import { Button } from "@/components/ui/button";
@@ -16,7 +15,6 @@ interface MealEditFormProps {
 }
 
 export function MealEditForm({ mealId, initialFoods }: MealEditFormProps) {
-  const router = useRouter();
   const [foods, setFoods] = useState(initialFoods);
   const [saving, setSaving] = useState(false);
   const totals = sumFoodTotals(foods);
@@ -52,7 +50,6 @@ export function MealEditForm({ mealId, initialFoods }: MealEditFormProps) {
 
     toast.success("Comida actualizada");
     setSaving(false);
-    router.refresh();
   }
 
   return (

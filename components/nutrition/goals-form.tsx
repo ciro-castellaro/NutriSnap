@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,23 +10,23 @@ import { updateGoalAction } from "@/lib/nutrition/actions";
 import type { NutritionGoal } from "@/types/nutrition";
 
 export function GoalsForm({ goal }: { goal: NutritionGoal }) {
-  const [state, formAction, pending] = useActionState(updateGoalAction, {});
-  const submittedOnce = useRef(false);
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!submittedOnce.current) {
-      submittedOnce.current = true;
-      return;
-    }
-    if (state.error) {
-      toast.error(state.error);
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    const result = await updateGoalAction(new FormData(event.currentTarget));
+    setSaving(false);
+
+    if (result.error) {
+      toast.error(result.error);
     } else {
       toast.success("Objetivos guardados");
     }
-  }, [state]);
+  }
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <Card>
         <CardContent className="flex flex-col gap-4">
           <div>
@@ -48,8 +48,8 @@ export function GoalsForm({ goal }: { goal: NutritionGoal }) {
         </CardContent>
       </Card>
 
-      <Button type="submit" size="lg" className="h-14 text-base" disabled={pending}>
-        {pending ? "Guardando..." : "Guardar objetivos"}
+      <Button type="submit" size="lg" className="h-14 text-base" disabled={saving}>
+        {saving ? "Guardando..." : "Guardar objetivos"}
       </Button>
     </form>
   );

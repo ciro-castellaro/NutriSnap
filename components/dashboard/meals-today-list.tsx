@@ -27,7 +27,7 @@ export function MealsTodayList({ meals }: MealsTodayListProps) {
   return (
     <div className="flex flex-col gap-3">
       {meals.map((meal) => (
-        <Link key={meal.id} href={`/meals/${meal.id}`}>
+        <Link key={meal.id} href={`/meals/detail?id=${meal.id}`}>
           <Card className="transition-colors active:bg-accent">
             <CardContent className="flex items-center justify-between py-1">
               <div className="flex items-center gap-3">
