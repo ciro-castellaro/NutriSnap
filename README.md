@@ -8,7 +8,7 @@ Mobile-first web application for tracking meals and estimating calories and macr
 * Tailwind CSS + shadcn/ui
 * IndexedDB for on-device storage
 * Multimodal AI called from the browser with the user's own API keys, with fallback between providers (Gemini → OpenRouter → Groq)
-* Installable PWA from a mobile browser
+* Installable PWA that works offline after the first visit; only photo analysis needs a connection. The service worker (`public/sw.js`, production only) saves every page listed in `PAGES`, so add new routes there
 
 ## Requirements
 
