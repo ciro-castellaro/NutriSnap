@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { LoadError } from "@/components/load-error";
 import { MealEditForm } from "@/components/meals/meal-edit-form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMealById } from "@/lib/storage/meals";
 import { useStoredData } from "@/lib/storage/use-stored-data";
-import { MEAL_TYPE_LABELS } from "@/types/nutrition";
+import { MEAL_TYPE_LABELS, type MealType } from "@/types/nutrition";
 
 export function MealDetailSkeleton() {
   return (
@@ -31,6 +31,7 @@ export function MealDetail() {
 function StoredMeal({ id }: { id: string }) {
   const loadMeal = useCallback(() => getMealById(id), [id]);
   const stored = useStoredData(loadMeal);
+  const [savedType, setSavedType] = useState<MealType | null>(null);
 
   if (stored.status === "loading") return <MealDetailSkeleton />;
   if (stored.status === "error") {
@@ -43,7 +44,7 @@ function StoredMeal({ id }: { id: string }) {
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">{MEAL_TYPE_LABELS[meal.mealType]}</h1>
+        <h1 className="text-xl font-semibold">{MEAL_TYPE_LABELS[savedType ?? meal.mealType]}</h1>
         <p className="text-sm text-muted-foreground">
           {new Date(meal.consumedAt).toLocaleString("es-AR", {
             day: "numeric",
@@ -54,7 +55,7 @@ function StoredMeal({ id }: { id: string }) {
         </p>
       </div>
 
-      <MealEditForm mealId={meal.id} initialFoods={meal.foods} />
+      <MealEditForm meal={meal} onSaved={setSavedType} />
     </>
   );
 }

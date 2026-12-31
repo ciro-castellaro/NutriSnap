@@ -1,6 +1,6 @@
 # AI Calorie Tracker
 
-Mobile-first web application for tracking meals and estimating calories and macronutrients from a photo using multimodal AI. There are no accounts and no database: everything you save stays on your device.
+Mobile-first web application for tracking meals and estimating calories and macronutrients from a photo using multimodal AI, or entering them by hand. There are no accounts and no database: everything you save stays on your device.
 
 ## Stack
 
@@ -35,7 +35,7 @@ Meals and nutrition goals are stored in the browser's IndexedDB, only on the dev
 
 ## AI Keys
 
-The app has no AI keys of its own. Each user adds at least one in the settings page (`/settings`):
+The app has no AI keys of its own. To analyze photos, each user adds at least one in the settings page (`/settings`); meals can be entered by hand without any key:
 
 | Provider | Get a key | Model |
 | --- | --- | --- |

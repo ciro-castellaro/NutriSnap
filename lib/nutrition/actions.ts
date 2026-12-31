@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { FOOD_LIMITS, MAX_FOOD_NAME_LENGTH } from "@/lib/nutrition/food-values";
 import { StorageError } from "@/lib/storage/database";
-import { createMeal, updateMeal } from "@/lib/storage/meals";
+import { createMeal, deleteMeal, updateMeal } from "@/lib/storage/meals";
 import { updateGoal } from "@/lib/storage/nutrition-goals";
 
 function toErrorResult(error: unknown): { error: string } {
@@ -10,17 +11,28 @@ function toErrorResult(error: unknown): { error: string } {
 }
 
 const foodInputSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  grams: z.number().nonnegative(),
-  calories: z.number().nonnegative(),
-  protein: z.number().nonnegative(),
-  carbs: z.number().nonnegative(),
-  fat: z.number().nonnegative(),
+  name: z.string().trim().min(1).max(MAX_FOOD_NAME_LENGTH),
+  grams: z.number().nonnegative().max(FOOD_LIMITS.grams),
+  calories: z.number().nonnegative().max(FOOD_LIMITS.calories),
+  protein: z.number().nonnegative().max(FOOD_LIMITS.protein),
+  carbs: z.number().nonnegative().max(FOOD_LIMITS.carbs),
+  fat: z.number().nonnegative().max(FOOD_LIMITS.fat),
   confidence: z.number().min(0).max(1),
 });
 
+const mealTypeSchema = z.enum(["breakfast", "lunch", "snack", "dinner"]);
+
+function toInvalidMealResult(error: z.ZodError, prefix: string): { error: string } {
+  const nameIsInvalid = error.issues.some((issue) => issue.path.at(-1) === "name");
+  return {
+    error: nameIsInvalid
+      ? `${prefix}: falta el nombre de un alimento.`
+      : `${prefix}: revisá los alimentos cargados.`,
+  };
+}
+
 const saveMealSchema = z.object({
-  mealType: z.enum(["breakfast", "lunch", "snack", "dinner"]),
+  mealType: mealTypeSchema,
   foods: z.array(foodInputSchema).min(1),
 });
 
@@ -31,7 +43,7 @@ export interface SaveMealResult {
 export async function saveMealAction(input: unknown): Promise<SaveMealResult> {
   const parsed = saveMealSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: "No pudimos guardar la comida: revisá los alimentos cargados." };
+    return toInvalidMealResult(parsed.error, "No pudimos guardar la comida");
   }
 
   try {
@@ -44,20 +56,33 @@ export async function saveMealAction(input: unknown): Promise<SaveMealResult> {
 
 const updateMealSchema = z.object({
   mealId: z.string().trim().min(1),
+  mealType: mealTypeSchema.optional(),
   foods: z.array(foodInputSchema).min(1),
 });
 
 export async function updateMealAction(input: unknown): Promise<SaveMealResult> {
   const parsed = updateMealSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: "No pudimos guardar los cambios: revisá los alimentos cargados." };
+    return toInvalidMealResult(parsed.error, "No pudimos guardar los cambios");
   }
 
   try {
-    const updated = await updateMeal(parsed.data.mealId, parsed.data.foods);
+    const { mealId, foods, mealType } = parsed.data;
+    const updated = await updateMeal(mealId, foods, mealType);
     return updated ? {} : { error: "No encontramos esa comida." };
   } catch (error) {
     return toErrorResult(error);
+  }
+}
+
+export async function deleteMealAction(mealId: string): Promise<SaveMealResult> {
+  try {
+    await deleteMeal(mealId);
+    return {};
+  } catch (error) {
+    if (error instanceof StorageError) return { error: error.message };
+    console.error("[storage]", error);
+    return { error: "Ocurrió un error inesperado al eliminar la comida." };
   }
 }
 
