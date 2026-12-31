@@ -1,3 +1,4 @@
+import { getEverydayRank } from "@/lib/foods/everyday";
 import type { CatalogFood } from "@/lib/foods/types";
 
 export interface FoodMatch {
@@ -28,6 +29,9 @@ const TYPO_FACTOR = 0.4;
 const EXTRA_WORD_PENALTY = 4;
 const MAX_LENGTH_PENALTY = 32;
 const CUSTOM_BONUS = 40;
+const EVERYDAY_BONUS = 20;
+/** Ordena entre sí los de todos los días sin pesar más que las palabras que coinciden. */
+const EVERYDAY_RANK_BONUS = 15;
 
 const STOP_WORDS = new Set(["a", "al", "con", "de", "del", "el", "en", "la", "las", "los", "o", "para", "por", "y"]);
 
@@ -100,8 +104,10 @@ class FoodIndex {
   private readonly terms = new Map<string, Term>();
   /** Lo que se suma a cada alimento sin importar qué se busque. */
   private readonly baseScores: Float32Array;
+  private readonly foods: CatalogFood[];
 
-  constructor(private readonly foods: CatalogFood[]) {
+  constructor(foods: CatalogFood[]) {
+    this.foods = foods;
     this.baseScores = new Float32Array(foods.length);
   }
 
@@ -205,6 +211,8 @@ class FoodIndex {
 
 function getBaseScore(food: CatalogFood, nameWordCount: number): number {
   if (food.source === "custom") return CUSTOM_BONUS;
+  const everydayRank = getEverydayRank(food.originalName);
+  if (everydayRank !== null) return EVERYDAY_BONUS + everydayRank * EVERYDAY_RANK_BONUS;
   return -Math.min((nameWordCount - 1) * EXTRA_WORD_PENALTY, MAX_LENGTH_PENALTY);
 }
 
