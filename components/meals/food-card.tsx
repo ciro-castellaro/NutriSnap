@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import {
   FOOD_LIMITS,
+  MAX_FIBER,
   MAX_FOOD_NAME_LENGTH,
   isZeroQuantity,
   scaleFood,
@@ -85,17 +86,25 @@ export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
           </div>
         )}
 
-        <NumberField
-          label="Cantidad (g)"
-          {...valueFieldProps("grams")}
-          onChange={handleGramsChange}
-        />
-
         <div className="grid grid-cols-2 gap-3">
+          <NumberField
+            label="Cantidad (g)"
+            {...valueFieldProps("grams")}
+            onChange={handleGramsChange}
+          />
           <NumberField label="Calorías" {...valueFieldProps("calories")} />
           <NumberField label="Proteínas (g)" {...valueFieldProps("protein")} />
           <NumberField label="Carbohidratos (g)" {...valueFieldProps("carbs")} />
           <NumberField label="Grasas (g)" {...valueFieldProps("fat")} />
+          <NumberField
+            label="Fibra (g)"
+            value={food.fiber ?? null}
+            max={MAX_FIBER}
+            placeholder="Sin dato"
+            onFocus={() => setSnapshot(food)}
+            // Vaciarla sí se guarda: es la forma de decir que no se conoce.
+            onChange={(fiber) => onChange({ ...food, fiber })}
+          />
         </div>
       </CardContent>
     </Card>

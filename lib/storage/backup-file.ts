@@ -1,14 +1,20 @@
 import { z } from "zod";
+import { PER_100G_LIMITS } from "@/lib/foods/limits";
+import { foodOriginSchema } from "@/lib/foods/schema";
+import type { CatalogFood } from "@/lib/foods/types";
 import { sumFoodTotals } from "@/lib/nutrition/calculations";
+import { MAX_FIBER } from "@/lib/nutrition/food-values";
 import type { Meal, NutritionGoal } from "@/types/nutrition";
 
 const APP_ID = "nutrisnap";
 /** Subir solo si cambia el formato, y seguir aceptando las versiones anteriores. */
-const FORMAT_VERSION = 1;
+const FORMAT_VERSION = 2;
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_MEALS = 50_000;
 const MAX_FOODS_PER_MEAL = 500;
+const MAX_CUSTOM_FOODS = 20_000;
+const MAX_ALIASES = 50;
 
 const EMPTY_FILE_MESSAGE = "El archivo está vacío. Elegí otra copia.";
 const TOO_LARGE_MESSAGE = "El archivo es demasiado grande para ser una copia de NutriSnap.";
@@ -23,6 +29,11 @@ export interface Backup {
   meals: Meal[];
   /** null si nunca se guardaron objetivos propios. */
   goals: NutritionGoal | null;
+  customFoods: CatalogFood[];
+}
+
+export function isEmptyBackup({ meals, goals, customFoods }: Backup): boolean {
+  return meals.length === 0 && !goals && customFoods.length === 0;
 }
 
 /** El archivo elegido no sirve. El mensaje está listo para mostrarle al usuario. */
@@ -49,15 +60,36 @@ const isoDateSchema = z.string().max(24).refine((value) => {
 const idSchema = z.string().regex(/^[\w-]{1,64}$/);
 const amountSchema = z.number().nonnegative();
 
+const foodNameSchema = z.string().trim().min(1).max(120);
+
 const foodSchema = z.object({
   id: idSchema,
-  name: z.string().trim().min(1).max(120),
+  name: foodNameSchema,
   grams: amountSchema,
   calories: amountSchema,
   protein: amountSchema,
   carbs: amountSchema,
   fat: amountSchema,
+  // Las copias de la versión 1 no traen fibra ni origen.
+  fiber: amountSchema.max(MAX_FIBER).nullable().optional(),
   confidence: z.number().min(0).max(1),
+  origin: foodOriginSchema.optional(),
+});
+
+const customFoodSchema = z.object({
+  id: idSchema,
+  source: z.literal("custom"),
+  fdcId: z.null(),
+  name: foodNameSchema,
+  originalName: z.null(),
+  aliases: z.array(z.unknown()).max(MAX_ALIASES).pipe(z.array(foodNameSchema)),
+  per100g: z.object({
+    calories: amountSchema.max(PER_100G_LIMITS.calories),
+    protein: amountSchema.max(PER_100G_LIMITS.protein),
+    carbs: amountSchema.max(PER_100G_LIMITS.carbs),
+    fat: amountSchema.max(PER_100G_LIMITS.fat),
+    fiber: amountSchema.max(PER_100G_LIMITS.fiber).nullable(),
+  }),
 });
 
 const mealSchema = z.object({
@@ -84,6 +116,8 @@ const contentSchema = z.object({
       fat: z.number().int().nonnegative(),
     })
     .nullable(),
+  // Las copias de la versión 1 no los traen.
+  customFoods: z.array(z.unknown()).max(MAX_CUSTOM_FOODS).default([]),
 });
 
 function hasUniqueIds(items: Array<{ id: string }>): boolean {
@@ -110,8 +144,14 @@ function parseMeal(input: unknown): Meal {
   };
 }
 
+function parseCustomFood(input: unknown): CatalogFood {
+  const parsed = customFoodSchema.safeParse(input);
+  if (!parsed.success) throw damaged(parsed.error);
+  return parsed.data;
+}
+
 /** Los campos se eligen uno por uno para que nunca se cuele nada más en el archivo. */
-export function serializeBackup({ exportedAt, meals, goals }: Backup): string {
+export function serializeBackup({ exportedAt, meals, goals, customFoods }: Backup): string {
   return JSON.stringify({
     app: APP_ID,
     version: FORMAT_VERSION,
@@ -120,15 +160,17 @@ export function serializeBackup({ exportedAt, meals, goals }: Backup): string {
       id,
       mealType,
       consumedAt,
-      foods: foods.map(({ id, name, grams, calories, protein, carbs, fat, confidence }) => ({
-        id,
-        name,
-        grams,
-        calories,
-        protein,
-        carbs,
-        fat,
-        confidence,
+      foods: foods.map((food) => ({
+        id: food.id,
+        name: food.name,
+        grams: food.grams,
+        calories: food.calories,
+        protein: food.protein,
+        carbs: food.carbs,
+        fat: food.fat,
+        fiber: food.fiber ?? null,
+        confidence: food.confidence,
+        origin: food.origin && { source: food.origin.source, fdcId: food.origin.fdcId },
       })),
     })),
     goals: goals && {
@@ -137,6 +179,21 @@ export function serializeBackup({ exportedAt, meals, goals }: Backup): string {
       carbs: goals.carbs,
       fat: goals.fat,
     },
+    customFoods: customFoods.map(({ id, source, fdcId, name, originalName, aliases, per100g }) => ({
+      id,
+      source,
+      fdcId,
+      name,
+      originalName,
+      aliases,
+      per100g: {
+        calories: per100g.calories,
+        protein: per100g.protein,
+        carbs: per100g.carbs,
+        fat: per100g.fat,
+        fiber: per100g.fiber,
+      },
+    })),
   });
 }
 
@@ -170,6 +227,7 @@ export async function readBackupFile(file: File): Promise<Backup> {
 
   // De a una, para cortar en la primera inválida.
   const meals = content.data.meals.map(parseMeal);
-  if (!hasUniqueIds(meals)) throw damaged();
-  return { ...content.data, meals };
+  const customFoods = content.data.customFoods.map(parseCustomFood);
+  if (!hasUniqueIds(meals) || !hasUniqueIds(customFoods)) throw damaged();
+  return { ...content.data, meals, customFoods };
 }
