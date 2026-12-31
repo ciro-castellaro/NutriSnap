@@ -7,7 +7,7 @@ const PAGES = ["/", "/meals", "/meals/new", "/meals/detail", "/settings"];
 const OFFLINE_URL = "/offline.html";
 // La base de alimentos. Lo actualiza scripts/foods/build.mjs: el nombre lleva un hash del
 // contenido, así que solo se descarga cuando cambian los datos.
-const FOODS_URL = "/foods/catalog-17dd8a4492ae.json";
+const FOODS_URL = "/foods/catalog-7650ae50cdc4.json";
 
 const CACHE_PREFIX = "nutrisnap-offline-";
 const FALLBACK_CACHE = "nutrisnap-fallback";
@@ -108,24 +108,34 @@ async function respondToAsset(request) {
   return (await matchCache(request, { ignoreSearch: true })) ?? fetch(request);
 }
 
-// Una página de otra versión puede pedir una base que no está guardada: sin conexión sirve
-// la más nueva que haya. La página controla el formato al leerla.
+// Una página de otra versión puede pedir una base que no está guardada: sin conexión, o si no
+// llega a tiempo, sirve la más nueva que haya. La página controla el formato al leerla.
 async function respondToFoods(event) {
   const { request } = event;
   const cached = await matchCache(request, { cacheName: FOODS_CACHE });
   if (cached) return cached;
+
+  const latest = await matchLatestFoods();
+  // Sin ninguna guardada hay que esperar la descarga, tarde lo que tarde.
+  if (!latest) return fetch(request);
+
+  // Hasta tener el archivo entero: la descarga también se puede colgar a la mitad.
+  const network = fetch(request).then(async (response) => {
+    if (!response.ok) return response;
+    return new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers });
+  });
+  const response = await settleInTime(network);
+  return response?.ok || response?.status === 304 ? response : latest;
+}
+
+async function matchLatestFoods() {
   try {
-    const response = await fetch(request);
-    if (response.ok || response.status === 304) return response;
+    const cache = await caches.open(FOODS_CACHE);
+    const key = (await cache.keys()).at(-1);
+    return key && (await cache.match(key, { ignoreVary: true }));
   } catch {
-    // Sin conexión: se busca otra guardada.
+    return undefined;
   }
-  const saved = await caches
-    .open(FOODS_CACHE)
-    .then(async (cache) => ({ cache, keys: await cache.keys() }))
-    .catch(() => null);
-  const latest = saved?.keys.at(-1);
-  return (latest && (await saved.cache.match(latest, { ignoreVary: true }))) ?? Response.error();
 }
 
 /** Descarga la base de alimentos si no está guardada. Conserva también la anterior. */

@@ -59,6 +59,7 @@ const only = (words, pattern) => words.filter((word) => pattern.test(word)).join
 /**
  * Saca los alimentos que ya están en una fuente preferida. `foods` viene ordenado por
  * preferencia. Crudo, cocido o preparado siempre cuentan como alimentos distintos.
+ * De dos iguales queda uno entero, sin mezclar valores: ver `pickBetter`.
  */
 export function removeDuplicates(foods) {
   const kept = [];
@@ -85,7 +86,16 @@ export function removeDuplicates(foods) {
     }
 
     if (original) {
-      duplicates.push({ food, original });
+      const better = pickBetter(original, food);
+      duplicates.push(better === food ? { food: original, original: food } : { food, original });
+      if (better === food) {
+        kept[kept.indexOf(original)] = food;
+        for (const index of [byWords, byNdb]) {
+          for (const [id, indexed] of index) if (indexed === original) index.set(id, food);
+        }
+        if (!byWords.has(key)) byWords.set(key, food);
+        if (food.ndb !== null && !byNdb.has(food.ndb)) byNdb.set(food.ndb, food);
+      }
       continue;
     }
     kept.push(food);
@@ -93,6 +103,38 @@ export function removeDuplicates(foods) {
     if (food.ndb !== null && !sameNdb) byNdb.set(food.ndb, food);
   }
   return { kept, duplicates };
+}
+
+/** El de la fuente preferida, salvo que solo el otro informe la fibra. */
+const pickBetter = (preferred, other) =>
+  preferred.values[4] === null && other.values[4] !== null ? other : preferred;
+
+/** Diferencias chicas, de medición o de método: 10 kcal (o el 6%) y 2,5 g de cada macro. */
+const hasSimilarValues = (a, b) =>
+  a.values.slice(0, 4).every((value, index) => {
+    const tolerance = index === 0 ? Math.max(10, Math.max(value, b.values[0]) * 0.06) : 2.5;
+    return Math.abs(value - b.values[index]) <= tolerance;
+  });
+
+/**
+ * USDA llama distinto al mismo alimento en cada fuente ("Catsup" y "Ketchup"): si coinciden el
+ * nombre en español y los valores, queda uno. Si los valores difieren no se unen y se informan.
+ */
+export function mergeSameNames(foods) {
+  const groups = new Map();
+  for (const food of foods) {
+    const key = food.name.toLowerCase();
+    const group = groups.get(key) ?? groups.set(key, []).get(key);
+    const index = group.findIndex((item) => item.source !== food.source && hasSimilarValues(item, food));
+    if (index === -1) group.push(food);
+    else group[index] = pickBetter(group[index], food);
+  }
+  const kept = new Set([...groups.values()].flat());
+  return {
+    kept: foods.filter((food) => kept.has(food)),
+    merged: foods.filter((food) => !kept.has(food)),
+    conflicts: [...groups.values()].filter((group) => group.length > 1),
+  };
 }
 
 // El número NDB no alcanza: USDA a veces lo repite en otra variedad del mismo alimento.

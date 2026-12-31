@@ -4,8 +4,26 @@ import fs from "node:fs";
 const FILE = new URL("./translations.json", import.meta.url);
 const ALIASES_FILE = new URL("./aliases.json", import.meta.url);
 
-/** { [FDC ID]: { en, es, aliases? } }. `en` es el nombre de USDA que se tradujo. */
-export const readTranslations = () => JSON.parse(fs.readFileSync(FILE, "utf8"));
+const toKey = (name) => name.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Lee { [FDC ID]: { en, es, detail?, aliases? } }. `en` es el nombre de USDA que se tradujo y
+ * `detail` un dato de USDA que distingue al alimento de otro con el mismo nombre.
+ */
+export function createTranslator() {
+  const byId = JSON.parse(fs.readFileSync(FILE, "utf8"));
+  const byName = new Map();
+  for (const translation of Object.values(byId)) {
+    if (!byName.has(toKey(translation.en))) byName.set(toKey(translation.en), translation);
+  }
+
+  // USDA le da otro FDC ID a cada alimento que actualiza: ahí vale la del mismo nombre.
+  return ({ fdcId, originalName }) => {
+    const own = byId[fdcId];
+    if (own && toKey(own.en) === toKey(originalName)) return { translation: own };
+    return { translation: byName.get(toKey(originalName)), previousName: own?.en };
+  };
+}
 
 /** Agrega a un alimento los otros nombres que corresponden a las palabras del suyo. */
 export function createAliasFinder() {
@@ -13,7 +31,9 @@ export function createAliasFinder() {
     ([term, aliases]) => ({ pattern: new RegExp(`(?<![\\p{L}])${term}(?![\\p{L}])`, "iu"), aliases })
   );
   return (name, own = []) => {
-    const found = rules.filter(({ pattern }) => pattern.test(name)).flatMap(({ aliases }) => aliases);
+    // "Sin papas" no tiene que aparecer al buscar "patata".
+    const contents = name.replace(/(?<!\p{L})(sin|ni|no)(?!\p{L})((?! con )[^,;()])*/giu, "");
+    const found = rules.filter(({ pattern }) => pattern.test(contents)).flatMap(({ aliases }) => aliases);
     const lowerName = name.toLowerCase();
     return [...new Set([...own, ...found])].filter((alias) => !lowerName.includes(alias.toLowerCase()));
   };
