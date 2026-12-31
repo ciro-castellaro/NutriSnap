@@ -1,10 +1,18 @@
 import Image from "next/image";
-import { PencilLine, RotateCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { KeyRound, PencilLine, RotateCw } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+
+export interface AnalysisFailure {
+  title: string;
+  message: string;
+  /** Si se resuelve en Ajustes, con las claves de IA. */
+  fixInSettings: boolean;
+}
 
 interface AnalysisFailedStepProps {
   imageUrl: string;
-  message: string;
+  failure: AnalysisFailure;
   onRetry: () => void;
   onManualEntry: () => void;
   onChangePhoto: () => void;
@@ -12,7 +20,7 @@ interface AnalysisFailedStepProps {
 
 export function AnalysisFailedStep({
   imageUrl,
-  message,
+  failure,
   onRetry,
   onManualEntry,
   onChangePhoto,
@@ -24,14 +32,24 @@ export function AnalysisFailedStep({
       </div>
 
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">No pudimos analizar la foto</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{failure.title}</h1>
         <p role="alert" className="text-sm text-muted-foreground">
-          {message}
+          {failure.message}
         </p>
       </div>
 
       <div className="flex w-full max-w-xs flex-col gap-3">
-        <Button size="lg" onClick={onRetry}>
+        {failure.fixInSettings && (
+          <Link href="/settings#ai-keys" className={buttonVariants({ size: "lg" })}>
+            <KeyRound />
+            Ir a mis claves
+          </Link>
+        )}
+        <Button
+          size="lg"
+          variant={failure.fixInSettings ? "outline" : "default"}
+          onClick={onRetry}
+        >
           <RotateCw />
           Reintentar con esta foto
         </Button>

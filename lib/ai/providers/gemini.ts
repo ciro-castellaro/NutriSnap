@@ -7,14 +7,21 @@ import {
 } from "@/lib/ai/types";
 import { errorFromStatus, parseFoodAnalysis } from "@/lib/ai/utils";
 
-const MODEL = "gemini-3.8-flash";
-const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+// La saturación es por modelo: los reintentos alternan entre los dos.
+const MODELS = [
+  // Por defecto razona más de lo que hace falta acá, y tarda más.
+  { name: "gemini-3.8-flash", thinkingConfig: { thinkingLevel: "LOW" } },
+  // Ya usa el mínimo por defecto.
+  { name: "gemini-3.5-flash-lite", thinkingConfig: undefined },
+];
 
 export async function analyzeWithGemini(
   input: AnalyzeFoodInput,
-  { apiKey, signal }: ProviderCredentials
+  { apiKey, signal, retry }: ProviderCredentials
 ): Promise<RawFoodAnalysis> {
-  const response = await fetch(ENDPOINT, {
+  const model = MODELS[retry % MODELS.length];
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model.name}:generateContent`;
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
@@ -26,7 +33,10 @@ export async function analyzeWithGemini(
           ],
         },
       ],
-      generationConfig: { responseMimeType: "application/json" },
+      generationConfig: {
+        responseMimeType: "application/json",
+        thinkingConfig: model.thinkingConfig,
+      },
     }),
     signal,
   });
