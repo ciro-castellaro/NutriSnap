@@ -6,12 +6,14 @@ export interface AnalyzeFoodInput {
 export interface ProviderCredentials {
   apiKey: string;
   signal: AbortSignal;
+  model: string;
 }
 
 export type ProviderErrorKind =
   | "invalid-key"
   | "forbidden"
   | "quota"
+  | "rate-limited"
   | "unreadable"
   | "rejected"
   | "unsupported-region"
@@ -30,9 +32,23 @@ export class ProviderError extends Error {
   }
 }
 
-/** Error final del análisis, con un mensaje para mostrarle al usuario. */
+/** Aviso de que el análisis espera para volver a intentar. */
+export interface AnalysisRetry {
+  /** Qué pasó, ej. "Gemini está saturado". */
+  reason: string;
+  detail: string;
+  retry: number;
+  maxRetries: number;
+}
+
+/** Error final del análisis, con los textos para mostrarle al usuario. */
 export class AnalyzeFoodError extends Error {
-  constructor(message: string) {
+  constructor(
+    readonly title: string,
+    message: string,
+    /** Si se resuelve en Ajustes, con las claves de IA. */
+    readonly fixInSettings: boolean
+  ) {
     super(message);
     this.name = "AnalyzeFoodError";
   }

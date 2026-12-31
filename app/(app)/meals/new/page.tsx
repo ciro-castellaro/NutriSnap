@@ -1,15 +1,16 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { PhotoCaptureStep } from "@/components/meals/photo-capture-step";
 import { MissingKeyStep } from "@/components/meals/missing-key-step";
 import { AnalyzingStep } from "@/components/meals/analyzing-step";
-import { AnalysisFailedStep } from "@/components/meals/analysis-failed-step";
+import { AnalysisFailedStep, type AnalysisFailure } from "@/components/meals/analysis-failed-step";
 import { ReviewStep } from "@/components/meals/review-step";
 import { analyzeFood } from "@/lib/ai/analyze-food";
 import { readAiKeys, useAiKeys } from "@/lib/ai/keys";
+import { AnalyzeFoodError, type AnalysisRetry } from "@/lib/ai/types";
 import { compressImage } from "@/lib/images/compress-image";
 import { fileToBase64 } from "@/lib/images/file-to-base64";
 import { generateId, inferMealType } from "@/lib/nutrition/calculations";
@@ -19,6 +20,17 @@ import type { FoodItem, MealType } from "@/types/nutrition";
 
 type Step = "capture" | "analyzing" | "failed" | "review";
 type Photo = { file: File; url: string };
+
+function toAnalysisFailure(error: unknown): AnalysisFailure {
+  if (error instanceof AnalyzeFoodError) {
+    return { title: error.title, message: error.message, fixInSettings: error.fixInSettings };
+  }
+  return {
+    title: "No pudimos analizar la foto",
+    message: error instanceof Error ? error.message : "Probá de nuevo o usá otra foto.",
+    fixInSettings: false,
+  };
+}
 
 export default function NewMealPage() {
   return (
@@ -35,7 +47,9 @@ function NewMeal() {
   const keys = useAiKeys();
   const [step, setStep] = useState<Step>(startsManual ? "review" : "capture");
   const [photo, setPhoto] = useState<Photo | null>(null);
-  const [analysisError, setAnalysisError] = useState("");
+  const [retry, setRetry] = useState<AnalysisRetry | null>(null);
+  const [failure, setFailure] = useState<AnalysisFailure | null>(null);
+  const analysisRef = useRef<AbortController | null>(null);
   const [source, setSource] = useState<"photo" | "manual">(startsManual ? "manual" : "photo");
   const [foods, setFoods] = useState<FoodItem[]>([]);
   const [mealType, setMealType] = useState<MealType>(() => inferMealType());
@@ -47,33 +61,49 @@ function NewMeal() {
     };
   }, [photo]);
 
+  // Al salir de la página no queda ningún pedido ni reintento andando.
+  useEffect(() => () => analysisRef.current?.abort(), []);
+
   function handlePhotoSelected(file: File) {
     setPhoto({ file, url: URL.createObjectURL(file) });
     void analyzePhoto(file);
   }
 
+  function handleCancelAnalysis() {
+    analysisRef.current?.abort();
+    setStep("capture");
+  }
+
   function handleManualEntry() {
+    analysisRef.current?.abort();
     setSource("manual");
     setFoods([]);
     setStep("review");
   }
 
   async function analyzePhoto(file: File) {
+    analysisRef.current?.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    analysisRef.current = controller;
+    setRetry(null);
     setStep("analyzing");
 
     try {
       const image = await compressImage(file);
-      const analysis = await analyzeFood(
-        { base64: await fileToBase64(image), mimeType: image.type },
-        readAiKeys()
-      );
+      const base64 = await fileToBase64(image);
+      const analysis = await analyzeFood({ base64, mimeType: image.type }, readAiKeys(), {
+        signal,
+        onRetry: setRetry,
+      });
+      if (signal.aborted) return;
       setFoods(analysis.foods.map((food) => normalizeFood({ ...food, id: generateId() })));
       setSource("photo");
       setStep("review");
     } catch (error) {
-      setAnalysisError(
-        error instanceof Error ? error.message : "No pudimos analizar la imagen."
-      );
+      // Cancelado: la pantalla ya es otra.
+      if (signal.aborted) return;
+      setFailure(toAnalysisFailure(error));
       setStep("failed");
     }
   }
@@ -108,14 +138,21 @@ function NewMeal() {
   }
 
   if (step === "analyzing" && photo) {
-    return <AnalyzingStep imageUrl={photo.url} />;
+    return (
+      <AnalyzingStep
+        imageUrl={photo.url}
+        retry={retry}
+        onCancel={handleCancelAnalysis}
+        onManualEntry={handleManualEntry}
+      />
+    );
   }
 
-  if (step === "failed" && photo) {
+  if (step === "failed" && photo && failure) {
     return (
       <AnalysisFailedStep
         imageUrl={photo.url}
-        message={analysisError}
+        failure={failure}
         onRetry={() => void analyzePhoto(photo.file)}
         onManualEntry={handleManualEntry}
         onChangePhoto={() => setStep("capture")}

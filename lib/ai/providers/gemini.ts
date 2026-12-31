@@ -7,14 +7,21 @@ import {
 } from "@/lib/ai/types";
 import { errorFromStatus, parseFoodAnalysis } from "@/lib/ai/utils";
 
-const MODEL = "gemini-3.8-flash";
-const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+// En orden de preferencia. La saturación y los límites de uso son por modelo.
+export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+
+// Por defecto 3.8 razona más de lo que hace falta acá, y tarda más. Flash-Lite ya
+// usa el mínimo.
+const THINKING_CONFIG: Record<string, { thinkingLevel: string }> = {
+  "gemini-3.8-flash": { thinkingLevel: "LOW" },
+};
 
 export async function analyzeWithGemini(
   input: AnalyzeFoodInput,
-  { apiKey, signal }: ProviderCredentials
+  { apiKey, signal, model }: ProviderCredentials
 ): Promise<RawFoodAnalysis> {
-  const response = await fetch(ENDPOINT, {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
@@ -26,7 +33,10 @@ export async function analyzeWithGemini(
           ],
         },
       ],
-      generationConfig: { responseMimeType: "application/json" },
+      generationConfig: {
+        responseMimeType: "application/json",
+        thinkingConfig: THINKING_CONFIG[model],
+      },
     }),
     signal,
   });
@@ -41,7 +51,7 @@ export async function analyzeWithGemini(
     if (body.includes("location is not supported")) {
       throw new ProviderError("unsupported-region", response.status);
     }
-    throw errorFromStatus(response.status);
+    throw errorFromStatus(response.status, body);
   }
 
   const data = await response.json();
