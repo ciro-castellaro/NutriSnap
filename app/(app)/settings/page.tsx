@@ -1,6 +1,7 @@
 import { requireUserId } from "@/lib/auth/actions";
 import { getOrCreateGoal } from "@/lib/db/nutrition-goals";
 import { GoalsForm } from "@/components/nutrition/goals-form";
+import { AiKeysSection } from "@/components/settings/ai-keys-section";
 
 export default async function SettingsPage() {
   const userId = await requireUserId();
@@ -16,6 +17,8 @@ export default async function SettingsPage() {
       </div>
 
       <GoalsForm goal={goal} />
+
+      <AiKeysSection />
     </main>
   );
 }

@@ -1,5 +1,6 @@
-// Compartido entre el navegador y la API. Las funciones de Vercel rechazan
-// requests de más de ~4.5 MB, así que el límite tiene que quedar por debajo.
+// La foto viaja al proveedor de IA en base64, que ocupa un tercio más que el
+// archivo. 4 MB dejan margen bajo los límites por request de los proveedores
+// (Groq, por ejemplo, documenta 20 MB) y no castigan los datos móviles.
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 export const ALLOWED_IMAGE_TYPES: ReadonlySet<string> = new Set([
