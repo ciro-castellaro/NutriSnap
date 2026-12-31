@@ -62,28 +62,36 @@ export function toPromise<T>(request: IDBRequest<T>): Promise<T> {
  * Abre una conexión por operación: iOS puede cerrar las que quedan abiertas
  * mientras la app está en segundo plano.
  */
-export async function withStore<T>(
-  storeName: StoreName,
+export async function withTransaction<T>(
+  storeNames: StoreName | StoreName[],
   mode: "readonly" | "readwrite",
-  operation: (store: IDBObjectStore) => Promise<T>
+  operation: (transaction: IDBTransaction) => Promise<T>
 ): Promise<T> {
   const database = await openDatabase();
   try {
-    const transaction = database.transaction(storeName, mode);
+    const transaction = database.transaction(storeNames, mode);
     const committed = new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(transaction.error);
     });
-    const [result] = await Promise.all([
-      operation(transaction.objectStore(storeName)),
-      committed,
-    ]);
+    const [result] = await Promise.all([operation(transaction), committed]);
     return result;
   } catch (error) {
     throw toStorageError(error, mode === "readonly" ? READ_MESSAGE : WRITE_MESSAGE);
   } finally {
     database.close();
   }
+}
+
+/** Igual que `withTransaction`, para operaciones sobre un solo store. */
+export async function withStore<T>(
+  storeName: StoreName,
+  mode: "readonly" | "readwrite",
+  operation: (store: IDBObjectStore) => Promise<T>
+): Promise<T> {
+  return withTransaction(storeName, mode, (transaction) =>
+    operation(transaction.objectStore(storeName))
+  );
 }
 
 let persistenceRequested = false;

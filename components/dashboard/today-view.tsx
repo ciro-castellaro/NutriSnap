@@ -1,5 +1,6 @@
 "use client";
 
+import { BackupNotice } from "@/components/dashboard/backup-notice";
 import { MealsTodayList } from "@/components/dashboard/meals-today-list";
 import { TodaySummary } from "@/components/dashboard/today-summary";
 import { LoadError } from "@/components/load-error";
@@ -35,6 +36,7 @@ export function TodayView() {
     <>
       <TodaySummary goal={goal} consumed={sumFoodTotals(meals.flatMap((meal) => meal.foods))} />
       <MealsTodayList meals={meals} />
+      <BackupNotice />
     </>
   );
 }

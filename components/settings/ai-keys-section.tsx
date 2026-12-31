@@ -18,7 +18,7 @@ export function AiKeysSection() {
   const keys = useAiKeys();
 
   return (
-    <section id="ai-keys" className="flex scroll-mt-20 flex-col gap-4 pb-6">
+    <section id="ai-keys" className="flex scroll-mt-20 flex-col gap-4">
       <div>
         <h2 className="text-xl font-semibold">Claves de IA</h2>
         <p className="text-sm text-muted-foreground">
