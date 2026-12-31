@@ -24,15 +24,26 @@ export function formatFoodValue(value: number): string {
   return String(roundValue(value)).replace(".", ",");
 }
 
-/** Si el texto puede ser un número positivo a medio escribir ("12,", ",5"). */
+const PLAIN_NUMBER = /^\d*[.,]?\d*$/;
+// "1.500" son mil quinientos, y "1.500,5" suma un decimal. "0,500" no: empieza en cero.
+const GROUPED_NUMBER = /^[1-9]\d{0,2}(?:(?:\.\d{3})+(?:,\d*)?|(?:,\d{3})+(?:\.\d*)?)$/;
+
+/** Si el texto puede ser un número positivo a medio escribir ("12,", ",5", "1.500,"). */
 export function isFoodValueText(text: string): boolean {
-  return /^\d*[.,]?\d*$/.test(text);
+  return PLAIN_NUMBER.test(text) || GROUPED_NUMBER.test(text);
+}
+
+function toDecimalText(text: string): string {
+  if (!GROUPED_NUMBER.test(text)) return text.replace(",", ".");
+  // El primer separador es el de miles; el otro, si está, el decimal.
+  const thousands = /[.,]/.exec(text)?.[0] ?? ".";
+  return text.replaceAll(thousands, "").replace(",", ".");
 }
 
 /** Convierte lo escrito a número, sin pasar de `max`. Devuelve null si no hay ninguno. */
 export function parseFoodValue(text: string, max: number): number | null {
   if (!isFoodValueText(text) || !/\d/.test(text)) return null;
-  return Math.min(roundValue(Number(text.replace(",", "."))), max);
+  return Math.min(roundValue(Number(toDecimalText(text))), max);
 }
 
 /**

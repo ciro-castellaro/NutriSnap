@@ -17,10 +17,11 @@ import {
 } from "@/components/ui/dialog";
 import { deleteMealAction } from "@/lib/nutrition/actions";
 
-// La Navigation API solo cuenta las páginas de la app: volver no lleva a otro sitio.
+// Solo la Navigation API distingue las páginas de la app: `history.length` cuenta
+// también otros sitios, y volver podría sacar al usuario de la app.
 function canGoBack(): boolean {
   const { navigation } = window as { navigation?: { canGoBack: boolean } };
-  return navigation?.canGoBack ?? window.history.length > 1;
+  return navigation?.canGoBack ?? false;
 }
 
 export function DeleteMealDialog({ mealId }: { mealId: string }) {

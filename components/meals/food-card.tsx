@@ -49,7 +49,8 @@ export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
   function handleValueChange(field: FoodValueField, value: number | null) {
     if (value === null) return restoreBeforeEdit();
     const updated = { ...food, [field]: value };
-    setBase(updated);
+    // En 0 g los demás valores quedaron en cero: las proporciones siguen en la base.
+    setBase(food.grams <= 0 && base.grams > 0 ? { ...base, [field]: value } : updated);
     onChange(updated);
   }
 
