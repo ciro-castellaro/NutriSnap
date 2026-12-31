@@ -51,6 +51,7 @@ function StoredMeal({ id }: { id: string }) {
             month: "long",
             hour: "2-digit",
             minute: "2-digit",
+            hourCycle: "h23",
           })}
         </p>
       </div>

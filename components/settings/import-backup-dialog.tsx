@@ -103,8 +103,9 @@ export function ImportBackupDialog({
             <span className="min-w-0">
               Reemplazar mis objetivos por los de la copia
               <span className="block break-words text-xs text-muted-foreground">
-                {goals.calories.toLocaleString("es-AR")} kcal · P {goals.protein} g · C{" "}
-                {goals.carbs} g · G {goals.fat} g
+                {goals.calories.toLocaleString("es-AR")} kcal · P{" "}
+                {goals.protein.toLocaleString("es-AR")} g · C {goals.carbs.toLocaleString("es-AR")}{" "}
+                g · G {goals.fat.toLocaleString("es-AR")} g
               </span>
             </span>
           </label>
