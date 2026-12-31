@@ -1,5 +1,5 @@
-import { getDayKey } from "@/lib/nutrition/dates";
-import type { FoodItem, MealType } from "@/types/nutrition";
+import { getDayKey, startOfDay } from "@/lib/nutrition/dates";
+import type { FoodItem, Meal, MealType } from "@/types/nutrition";
 
 export function generateId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -40,6 +40,54 @@ export function inferMealType(date: Date = new Date()): MealType {
   return "dinner";
 }
 
+export interface MealDay {
+  key: string;
+  meals: Meal[];
+  calories: number;
+}
+
+/** Agrupa por día sin cambiar el orden de las comidas. */
+export function groupMealsByDay(meals: Meal[]): MealDay[] {
+  const days = new Map<string, MealDay>();
+  for (const meal of meals) {
+    const key = getDayKey(new Date(meal.consumedAt));
+    let day = days.get(key);
+    if (!day) {
+      day = { key, meals: [], calories: 0 };
+      days.set(key, day);
+    }
+    day.meals.push(meal);
+    day.calories += meal.totalCalories;
+  }
+  return Array.from(days.values());
+}
+
+export interface DailyCalories {
+  key: string;
+  date: Date;
+  /** null si ese día no tiene comidas, que no es lo mismo que cero calorías. */
+  calories: number | null;
+}
+
+/** Los últimos `count` días hasta hoy, del más viejo al más nuevo. */
+export function getLastDaysCalories(
+  days: MealDay[],
+  count: number,
+  now: Date = new Date()
+): DailyCalories[] {
+  const caloriesByDay = new Map(days.map((day) => [day.key, day.calories]));
+  return Array.from({ length: count }, (_, index) => {
+    const date = startOfDay(now, index - count + 1);
+    const key = getDayKey(date);
+    return { key, date, calories: caloriesByDay.get(key) ?? null };
+  });
+}
+
+/** Calorías enteras y con separador de miles, sin la unidad. */
+export function formatCalories(calories: number): string {
+  return Math.round(calories).toLocaleString("es-AR");
+}
+
 export function formatDayLabel(dateIso: string, now: Date = new Date()): string {
   const date = new Date(dateIso);
   const dayKey = getDayKey(date);
@@ -50,6 +98,7 @@ export function formatDayLabel(dateIso: string, now: Date = new Date()): string 
   return date.toLocaleDateString("es-AR", {
     day: "numeric",
     month: "long",
+    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
   });
 }
 
