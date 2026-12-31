@@ -27,6 +27,9 @@ const catalogFileSchema = z.object({
     .min(1),
 });
 
+// Que una descarga colgada termine en error, así se puede reintentar.
+const DOWNLOAD_TIMEOUT_MS = 120_000;
+
 let catalog: Promise<CatalogFood[]> | null = null;
 
 /** Alimentos de USDA incluidos en la app. Se leen una sola vez; si falla, se puede reintentar. */
@@ -39,7 +42,7 @@ export function loadCatalog(): Promise<CatalogFood[]> {
 }
 
 async function readCatalog(): Promise<CatalogFood[]> {
-  const response = await fetch(CATALOG_URL);
+  const response = await fetch(CATALOG_URL, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`No se pudo leer la base de alimentos (${response.status})`);
 
   const { foods } = catalogFileSchema.parse(await response.json());
