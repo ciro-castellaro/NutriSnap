@@ -65,7 +65,7 @@ export function CustomFoodsSection() {
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Tus alimentos</h2>
         <p className="text-sm text-muted-foreground">
-          Los que creaste vos, con sus valores por cada 100 g. Cambiar o eliminar uno no modifica
+          Los que creaste vos, con sus valores por cada 100&nbsp;g. Cambiar o eliminar uno no modifica
           las comidas que ya guardaste.
         </p>
       </div>
