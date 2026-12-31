@@ -2,12 +2,36 @@
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f9f4" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1510" />
     <title>Sin conexión — NutriSnap</title>
+    <!-- Página independiente: los colores son los de app/globals.css. -->
     <style>
-      body {
+      :root {
+        --background: #f9f9f4;
+        --foreground: #142216;
+        --muted-foreground: #585f52;
+        --primary: #3c7023;
+        --primary-foreground: #fcfcf5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: #0e1510;
+          --foreground: #f0f1e8;
+          --muted-foreground: #acb2a4;
+          --primary: #aad164;
+          --primary-foreground: #0c2310;
+        }
+      }
+      * {
+        box-sizing: border-box;
         margin: 0;
-        min-height: 100svh;
+      }
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -15,46 +39,70 @@
         gap: 0.75rem;
         padding: 1.5rem;
         text-align: center;
-        background: #ffffff;
-        color: #0a0a0a;
+        line-height: 1.5;
+        background: var(--background);
+        color: var(--foreground);
         font-family: system-ui, -apple-system, sans-serif;
       }
+      svg {
+        width: 4.5rem;
+        height: 4.5rem;
+        margin-bottom: 0.5rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+        font-weight: 600;
+        line-height: 1.25;
+      }
       p {
-        margin: 0;
-        color: #737373;
-        max-width: 24rem;
+        max-width: 22rem;
+        color: var(--muted-foreground);
       }
       button {
-        margin-top: 0.75rem;
-        min-height: 3rem;
-        padding: 0 1.5rem;
+        width: 100%;
+        max-width: 20rem;
+        min-height: 3.5rem;
+        margin-top: 1.25rem;
         border: 0;
-        border-radius: 0.625rem;
-        background: #171717;
-        color: #fafafa;
+        border-radius: 1rem;
+        background: var(--primary);
+        color: var(--primary-foreground);
         font: inherit;
         font-weight: 500;
         cursor: pointer;
       }
-      @media (prefers-color-scheme: dark) {
-        body {
-          background: #0a0a0a;
-          color: #fafafa;
-        }
-        p {
-          color: #a1a1a1;
-        }
-        button {
-          background: #fafafa;
-          color: #0a0a0a;
-        }
+      button:focus-visible {
+        outline: 3px solid var(--primary);
+        outline-offset: 3px;
       }
     </style>
   </head>
   <body>
-    <span style="font-size: 3rem">📡</span>
-    <h1 style="font-size: 1.25rem; margin: 0">Sin conexión</h1>
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="22" fill="#123524" />
+      <path
+        d="M14 32V22a8 8 0 0 1 8-8h10M68 14h10a8 8 0 0 1 8 8v10M86 68v10a8 8 0 0 1-8 8H68M32 86H22a8 8 0 0 1-8-8V68"
+        fill="none"
+        stroke="#ffffff"
+        stroke-width="6"
+        stroke-linecap="round"
+      />
+      <g transform="rotate(18 50 50)">
+        <path
+          d="M50 21c-8 0-12 6-14 15-2 8-9 13-9 23a23 21 0 0 0 46 0c0-10-7-15-9-23-2-9-6-15-14-15z"
+          fill="#5a9c36"
+        />
+        <path
+          d="M50 27c-5 0-7.5 4-9 11-2 8-8.5 12-8.5 21a17.5 15.5 0 0 0 35 0c0-9-6.5-13-8.5-21-1.5-7-4-11-9-11z"
+          fill="#e4efa0"
+        />
+        <circle cx="50" cy="58" r="10" fill="#8a4f2a" />
+        <circle cx="46.5" cy="54.5" r="2.8" fill="#d9a77f" />
+      </g>
+    </svg>
+    <h1>Sin conexión</h1>
     <p>No pudimos cargar NutriSnap. Revisá tu conexión a internet e intentá de nuevo.</p>
+    <p>Tus comidas siguen guardadas en este dispositivo.</p>
     <button type="button" id="retry">Reintentar</button>
     <script>
       const reload = () => window.location.reload();
