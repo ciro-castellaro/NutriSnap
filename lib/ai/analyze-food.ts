@@ -1,8 +1,8 @@
 import type { AiKeys } from "@/lib/ai/keys";
 import { AI_PROVIDERS, type AiProviderId } from "@/lib/ai/providers/info";
-import { analyzeWithGemini } from "@/lib/ai/providers/gemini";
-import { analyzeWithOpenRouter } from "@/lib/ai/providers/openrouter";
-import { analyzeWithGroq } from "@/lib/ai/providers/groq";
+import { analyzeWithGemini, GEMINI_MODELS } from "@/lib/ai/providers/gemini";
+import { analyzeWithOpenRouter, OPENROUTER_MODELS } from "@/lib/ai/providers/openrouter";
+import { analyzeWithGroq, GROQ_MODELS } from "@/lib/ai/providers/groq";
 import {
   AnalyzeFoodError,
   ProviderError,
@@ -23,25 +23,37 @@ const START_LIMIT_MS = 180_000;
 
 const RUNNERS: Record<
   AiProviderId,
-  (input: AnalyzeFoodInput, credentials: ProviderCredentials) => Promise<RawFoodAnalysis>
+  {
+    models: readonly string[];
+    run: (input: AnalyzeFoodInput, credentials: ProviderCredentials) => Promise<RawFoodAnalysis>;
+  }
 > = {
-  gemini: analyzeWithGemini,
-  openrouter: analyzeWithOpenRouter,
-  groq: analyzeWithGroq,
+  gemini: { models: GEMINI_MODELS, run: analyzeWithGemini },
+  openrouter: { models: OPENROUTER_MODELS, run: analyzeWithOpenRouter },
+  groq: { models: GROQ_MODELS, run: analyzeWithGroq },
 };
 
-// Fallas pasajeras del proveedor: son las únicas que se reintentan.
-type TemporaryKind = Extract<ProviderErrorKind, "timeout" | "unavailable">;
-
-function isTemporary(kind: ProviderErrorKind): kind is TemporaryKind {
+// Fallas pasajeras: son las únicas que se reintentan.
+function isTemporary(kind: ProviderErrorKind | undefined): boolean {
   return kind === "timeout" || kind === "unavailable";
 }
 
-function describeTemporary(kind: TemporaryKind, provider: string): string {
-  return kind === "timeout"
-    ? `${provider} tarda demasiado en responder`
-    : `${provider} está saturado`;
+// Fallas de un modelo que otro del mismo proveedor puede no tener.
+function isModelSpecific(kind: ProviderErrorKind): boolean {
+  return kind === "quota" || kind === "rejected";
 }
+
+// Fallas de la clave o de la conexión: valen para todos los modelos del proveedor.
+const PROVIDER_WIDE: ReadonlySet<ProviderErrorKind> = new Set([
+  "invalid-key",
+  "forbidden",
+  "unsupported-region",
+  "network",
+]);
+
+// El tiempo incluye subir la foto: no se sabe si la demora es del proveedor.
+const TIMEOUT_TITLE = "El análisis tarda demasiado";
+const TIMEOUT_DETAIL = "Puede ser tu conexión o el proveedor de IA. Tu foto está bien.";
 
 // Si fallan varios proveedores se muestra un solo error, en este orden: primero los
 // que el usuario puede resolver, después los que solo piden esperar.
@@ -52,8 +64,8 @@ const ERROR_PRIORITY: ProviderErrorKind[] = [
   "unreadable",
   "rejected",
   "unsupported-region",
-  "timeout",
   "unavailable",
+  "timeout",
   "network",
 ];
 
@@ -100,9 +112,14 @@ function toAnalyzeFoodError(
         true
       );
     case "timeout":
+      return new AnalyzeFoodError(
+        TIMEOUT_TITLE,
+        `${TIMEOUT_DETAIL} Probá de nuevo en unos minutos.`,
+        false
+      );
     case "unavailable":
       return new AnalyzeFoodError(
-        describeTemporary(kind, provider),
+        `${provider} está saturado`,
         hasBackupKeys
           ? "Tu foto está bien. Probá de nuevo en unos minutos."
           : "Tu foto está bien. Probá de nuevo en unos minutos o agregá la clave de otro proveedor en Ajustes.",
@@ -135,7 +152,7 @@ function toFoodAnalysisResult(raw: RawFoodAnalysis): FoodAnalysisResult {
 async function runWithTimeout(
   id: AiProviderId,
   input: AnalyzeFoodInput,
-  { apiKey, signal, retry }: ProviderCredentials
+  { apiKey, signal, model }: ProviderCredentials
 ): Promise<RawFoodAnalysis> {
   // El timer sigue activo hasta terminar de leer la respuesta, no solo los headers.
   const controller = new AbortController();
@@ -143,7 +160,7 @@ async function runWithTimeout(
   const timer = setTimeout(abort, ATTEMPT_TIMEOUT_MS);
   signal.addEventListener("abort", abort);
   try {
-    return await RUNNERS[id](input, { apiKey, signal: controller.signal, retry });
+    return await RUNNERS[id].run(input, { apiKey, signal: controller.signal, model });
   } catch (error) {
     if (error instanceof ProviderError) throw error;
     if (controller.signal.aborted) throw new ProviderError("timeout");
@@ -175,6 +192,38 @@ interface AnalyzeFoodOptions {
   onRetry: (retry: AnalysisRetry) => void;
 }
 
+interface ProviderState {
+  id: AiProviderId;
+  name: string;
+  apiKey: string;
+  /** La última falla de cada modelo. */
+  failures: Map<string, ProviderErrorKind>;
+}
+
+/**
+ * La falla que representa al proveedor. Si algún modelo tuvo una pasajera gana esa:
+ * todavía puede responder, aunque otro haya llegado a su límite.
+ */
+function getFailure({ failures }: ProviderState): ProviderErrorKind | undefined {
+  const kinds = [...failures.values()];
+  for (const kind of PROVIDER_WIDE) if (kinds.includes(kind)) return kind;
+  if (kinds.includes("unavailable")) return "unavailable";
+  if (kinds.includes("timeout")) return "timeout";
+  return ERROR_PRIORITY.find((kind) => kinds.includes(kind));
+}
+
+function describeRetry(pending: ProviderState[]): Pick<AnalysisRetry, "reason" | "detail"> {
+  const overloaded = pending.filter((provider) => getFailure(provider) === "unavailable");
+  if (overloaded.length === 0) return { reason: TIMEOUT_TITLE, detail: TIMEOUT_DETAIL };
+  return {
+    reason:
+      overloaded.length === 1
+        ? `${overloaded[0].name} está saturado`
+        : "Los proveedores de IA están saturados",
+    detail: "Tu foto está bien: el problema es del proveedor de IA. Seguimos probando.",
+  };
+}
+
 /** Analiza la foto desde el navegador, con las claves propias del usuario. */
 export async function analyzeFood(
   input: AnalyzeFoodInput,
@@ -183,51 +232,50 @@ export async function analyzeFood(
 ): Promise<FoodAnalysisResult> {
   signal.throwIfAborted();
   const startLimit = Date.now() + START_LIMIT_MS;
-  // La última falla de cada proveedor.
-  const failures = new Map<AiProviderId, { provider: string; kind: ProviderErrorKind }>();
 
-  const configured = AI_PROVIDERS.flatMap(({ id, name }) => {
+  const configured = AI_PROVIDERS.flatMap(({ id, name }): ProviderState[] => {
     const apiKey = keys[id];
-    return apiKey ? [{ id, name, apiKey }] : [];
+    return apiKey ? [{ id, name, apiKey, failures: new Map() }] : [];
   });
 
   // Cada vuelta prueba un proveedor atrás de otro, sin esperar. Solo si ninguno
   // pudo se espera, y se repite con los que tuvieron una falla pasajera.
   let pending = configured;
   for (let retry = 0; ; retry++) {
-    for (const { id, name, apiKey } of pending) {
-      if (Date.now() >= startLimit) break;
-      try {
-        return toFoodAnalysisResult(await runWithTimeout(id, input, { apiKey, signal, retry }));
-      } catch (error) {
-        signal.throwIfAborted();
-        const failure = error instanceof ProviderError ? error : new ProviderError("unavailable");
-        console.warn(`[analyzeFood] ${name}: ${failure.message}`);
-        failures.set(id, { provider: name, kind: failure.kind });
+    for (const { id, name, apiKey, failures } of pending) {
+      // Los reintentos alternan entre los modelos que siguen en carrera. Si uno queda
+      // descartado, el otro se prueba en el momento.
+      while (Date.now() < startLimit) {
+        const models = RUNNERS[id].models.filter((model) => {
+          const failure = failures.get(model);
+          return !failure || isTemporary(failure);
+        });
+        if (models.length === 0) break;
+        const model = models[retry % models.length];
+
+        try {
+          return toFoodAnalysisResult(await runWithTimeout(id, input, { apiKey, signal, model }));
+        } catch (error) {
+          signal.throwIfAborted();
+          const failure = error instanceof ProviderError ? error : new ProviderError("unavailable");
+          console.warn(`[analyzeFood] ${name} (${model}): ${failure.message}`);
+          failures.set(model, failure.kind);
+          if (!isModelSpecific(failure.kind)) break;
+        }
       }
     }
 
-    const reasons: string[] = [];
-    pending = pending.filter(({ id, name }) => {
-      const kind = failures.get(id)?.kind;
-      if (!kind || !isTemporary(kind)) return false;
-      reasons.push(describeTemporary(kind, name));
-      return true;
-    });
+    pending = pending.filter((provider) => isTemporary(getFailure(provider)));
     const outOfTime = Date.now() + RETRY_DELAY_MS >= startLimit;
     if (pending.length === 0 || retry === MAX_RETRIES || outOfTime) break;
 
-    onRetry({
-      reason: reasons.length === 1 ? reasons[0] : "Los proveedores de IA están saturados",
-      retry: retry + 1,
-      maxRetries: MAX_RETRIES,
-    });
+    onRetry({ ...describeRetry(pending), retry: retry + 1, maxRetries: MAX_RETRIES });
     await wait(RETRY_DELAY_MS, signal);
   }
 
   for (const kind of ERROR_PRIORITY) {
-    const failure = [...failures.values()].find((item) => item.kind === kind);
-    if (failure) throw toAnalyzeFoodError(kind, failure.provider, configured.length > 1);
+    const provider = configured.find((item) => getFailure(item) === kind);
+    if (provider) throw toAnalyzeFoodError(kind, provider.name, configured.length > 1);
   }
   throw new AnalyzeFoodError(
     "Falta tu clave de IA",

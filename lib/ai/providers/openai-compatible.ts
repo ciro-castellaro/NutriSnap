@@ -9,7 +9,6 @@ import { errorFromStatus, parseFoodAnalysis } from "@/lib/ai/utils";
 
 interface OpenAICompatibleOptions extends ProviderCredentials {
   baseUrl: string;
-  model: string;
 }
 
 export async function analyzeWithOpenAICompatible(

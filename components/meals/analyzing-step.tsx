@@ -38,7 +38,7 @@ export function AnalyzingStep({
         )}
         <p className="text-sm text-muted-foreground">
           {retry
-            ? "Tu foto está bien: el problema es del proveedor de IA. Seguimos probando."
+            ? retry.detail
             : "Detectando alimentos y estimando porciones. Con una conexión lenta puede tardar más de un minuto."}
         </p>
       </div>

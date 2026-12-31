@@ -6,8 +6,7 @@ export interface AnalyzeFoodInput {
 export interface ProviderCredentials {
   apiKey: string;
   signal: AbortSignal;
-  /** Número de reintento; 0 en el primer intento. */
-  retry: number;
+  model: string;
 }
 
 export type ProviderErrorKind =
@@ -36,6 +35,7 @@ export class ProviderError extends Error {
 export interface AnalysisRetry {
   /** Qué pasó, ej. "Gemini está saturado". */
   reason: string;
+  detail: string;
   retry: number;
   maxRetries: number;
 }
