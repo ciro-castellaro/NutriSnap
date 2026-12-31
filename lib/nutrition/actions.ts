@@ -1,10 +1,13 @@
-"use server";
-
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
-import { requireUserId } from "@/lib/auth/actions";
-import { createMeal, updateMeal } from "@/lib/db/meals";
-import { updateGoal } from "@/lib/db/nutrition-goals";
+import { StorageError } from "@/lib/storage/database";
+import { createMeal, updateMeal } from "@/lib/storage/meals";
+import { updateGoal } from "@/lib/storage/nutrition-goals";
+
+function toErrorResult(error: unknown): { error: string } {
+  if (error instanceof StorageError) return { error: error.message };
+  console.error("[storage]", error);
+  return { error: "Ocurrió un error inesperado al guardar." };
+}
 
 const foodInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -31,12 +34,12 @@ export async function saveMealAction(input: unknown): Promise<SaveMealResult> {
     return { error: "No pudimos guardar la comida: revisá los alimentos cargados." };
   }
 
-  const userId = await requireUserId();
-  await createMeal(userId, parsed.data);
-
-  revalidatePath("/");
-  revalidatePath("/meals");
-  return {};
+  try {
+    await createMeal(parsed.data);
+    return {};
+  } catch (error) {
+    return toErrorResult(error);
+  }
 }
 
 const updateMealSchema = z.object({
@@ -50,16 +53,12 @@ export async function updateMealAction(input: unknown): Promise<SaveMealResult> 
     return { error: "No pudimos guardar los cambios: revisá los alimentos cargados." };
   }
 
-  const userId = await requireUserId();
-  const updated = await updateMeal(userId, parsed.data.mealId, parsed.data.foods);
-  if (!updated) {
-    return { error: "No encontramos esa comida." };
+  try {
+    const updated = await updateMeal(parsed.data.mealId, parsed.data.foods);
+    return updated ? {} : { error: "No encontramos esa comida." };
+  } catch (error) {
+    return toErrorResult(error);
   }
-
-  revalidatePath("/");
-  revalidatePath("/meals");
-  revalidatePath(`/meals/${parsed.data.mealId}`);
-  return {};
 }
 
 const goalSchema = z.object({
@@ -73,10 +72,7 @@ export interface UpdateGoalResult {
   error?: string;
 }
 
-export async function updateGoalAction(
-  _prevState: UpdateGoalResult,
-  formData: FormData
-): Promise<UpdateGoalResult> {
+export async function updateGoalAction(formData: FormData): Promise<UpdateGoalResult> {
   const parsed = goalSchema.safeParse({
     calories: Number(formData.get("calories")),
     protein: Number(formData.get("protein")),
@@ -88,10 +84,10 @@ export async function updateGoalAction(
     return { error: "Revisá los valores: tienen que ser números válidos." };
   }
 
-  const userId = await requireUserId();
-  await updateGoal(userId, parsed.data);
-
-  revalidatePath("/");
-  revalidatePath("/settings");
-  return {};
+  try {
+    await updateGoal(parsed.data);
+    return {};
+  } catch (error) {
+    return toErrorResult(error);
+  }
 }

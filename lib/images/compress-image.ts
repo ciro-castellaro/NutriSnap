@@ -10,8 +10,8 @@ const JPEG_QUALITY = 0.8;
 const CANVAS_READ_TOLERANCE = 8;
 
 /**
- * Prepara una foto para subirla: la achica y la convierte a JPEG en el navegador.
- * Si no se puede procesar, devuelve el archivo original cuando la API lo acepta;
+ * Prepara una foto para analizarla: la achica y la convierte a JPEG en el navegador.
+ * Si no se puede procesar, devuelve el archivo original cuando su formato sirve;
  * si no, lanza un error con un mensaje para mostrarle al usuario.
  */
 export async function compressImage(file: File): Promise<File> {
@@ -30,7 +30,7 @@ export async function compressImage(file: File): Promise<File> {
 
 // Algunos navegadores con protección anti-fingerprinting (ej. Firefox con
 // resistFingerprinting, Tor) no fallan al leer un canvas: devuelven píxeles en
-// blanco o al azar. Se prueba con un patrón conocido para no subir esa imagen.
+// blanco o al azar. Se prueba con un patrón conocido para no enviar esa imagen.
 // La tolerancia admite el ruido mínimo que agregan otros (ej. Brave).
 function assertCanvasReadable() {
   const canvas = document.createElement("canvas");

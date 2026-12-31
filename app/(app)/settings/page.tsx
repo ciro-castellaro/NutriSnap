@@ -1,11 +1,7 @@
-import { requireUserId } from "@/lib/auth/actions";
-import { getOrCreateGoal } from "@/lib/db/nutrition-goals";
-import { GoalsForm } from "@/components/nutrition/goals-form";
+import { GoalsSettings } from "@/components/nutrition/goals-settings";
+import { AiKeysSection } from "@/components/settings/ai-keys-section";
 
-export default async function SettingsPage() {
-  const userId = await requireUserId();
-  const goal = await getOrCreateGoal(userId);
-
+export default function SettingsPage() {
   return (
     <main className="flex flex-1 flex-col gap-6 px-4 pt-6">
       <div>
@@ -15,7 +11,9 @@ export default async function SettingsPage() {
         </p>
       </div>
 
-      <GoalsForm goal={goal} />
+      <GoalsSettings />
+
+      <AiKeysSection />
     </main>
   );
 }
