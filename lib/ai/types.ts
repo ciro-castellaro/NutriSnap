@@ -10,8 +10,11 @@ export interface ProviderCredentials {
 
 export type ProviderErrorKind =
   | "invalid-key"
+  | "forbidden"
   | "quota"
   | "unreadable"
+  | "rejected"
+  | "unsupported-region"
   | "timeout"
   | "unavailable"
   | "network";

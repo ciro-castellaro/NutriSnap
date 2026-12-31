@@ -13,8 +13,10 @@ import {
 import type { RawFoodAnalysis } from "@/lib/ai/schema";
 import type { FoodAnalysisResult } from "@/types/nutrition";
 
-const TOTAL_BUDGET_MS = 45_000;
-const PROVIDER_TIMEOUT_MS = 20_000;
+// Los tiempos incluyen subir la foto, que en una conexión móvil puede ser lento.
+const TOTAL_BUDGET_MS = 90_000;
+const PROVIDER_TIMEOUT_MS = 45_000;
+const SINGLE_PROVIDER_TIMEOUT_MS = 60_000;
 
 const RUNNERS: Record<
   AiProviderId,
@@ -28,10 +30,16 @@ const RUNNERS: Record<
 const ERROR_MESSAGES: Record<ProviderErrorKind, (provider: string) => string> = {
   "invalid-key": (provider) =>
     `${provider} rechazó tu clave. Revisala o reemplazala en Ajustes.`,
+  forbidden: (provider) =>
+    `${provider} rechazó el pedido: tu clave no tiene permiso o llegó a su límite de gasto. Revisala en Ajustes.`,
   quota: (provider) =>
     `Llegaste al límite de uso de ${provider}. Probá más tarde o agregá la clave de otro proveedor en Ajustes.`,
   unreadable: () =>
     "No pudimos interpretar el análisis de la foto. Probá con otra más clara y bien iluminada.",
+  rejected: (provider) =>
+    `${provider} rechazó el pedido o su modelo ya no está disponible. Configurá otro proveedor en Ajustes.`,
+  "unsupported-region": (provider) =>
+    `${provider} no está disponible en tu región. Configurá otro proveedor en Ajustes.`,
   timeout: () => "El análisis tardó demasiado. Probá de nuevo en unos minutos.",
   unavailable: (provider) =>
     `${provider} no pudo analizar la foto en este momento. Probá de nuevo en unos minutos.`,
@@ -86,20 +94,20 @@ export async function analyzeFood(
   const deadline = Date.now() + TOTAL_BUDGET_MS;
   const failures: { provider: string; kind: ProviderErrorKind }[] = [];
 
-  for (const { id, name } of AI_PROVIDERS) {
+  const configured = AI_PROVIDERS.flatMap(({ id, name }) => {
     const apiKey = keys[id];
-    if (!apiKey) continue;
+    return apiKey ? [{ id, name, apiKey }] : [];
+  });
+  const maxTimeout =
+    configured.length === 1 ? SINGLE_PROVIDER_TIMEOUT_MS : PROVIDER_TIMEOUT_MS;
 
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) break;
+  for (const [index, { id, name, apiKey }] of configured.entries()) {
+    // Lo que queda se reparte entre los proveedores que faltan probar.
+    const share = (deadline - Date.now()) / (configured.length - index);
+    if (share <= 0) break;
 
     try {
-      const raw = await runWithTimeout(
-        id,
-        input,
-        apiKey,
-        Math.min(PROVIDER_TIMEOUT_MS, remaining)
-      );
+      const raw = await runWithTimeout(id, input, apiKey, Math.min(maxTimeout, share));
       return toFoodAnalysisResult(raw);
     } catch (error) {
       const failure = error instanceof ProviderError ? error : new ProviderError("unavailable");
