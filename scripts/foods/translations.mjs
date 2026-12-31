@@ -20,33 +20,36 @@ export function createAliasFinder() {
 }
 
 const ENGLISH_WORDS =
-  /(?<![\p{L}'’&-])(with|without|and|or|the|of|from|raw|cooked|boiled|roasted|baked|fried|dried|dry|frozen|canned|fresh|fat|meat|skin|bone|lean|only|added|salt|sugar|sweetened|unsweetened|milk|cheese|bread|rice|beef|pork|chicken|turkey|fish|lamb|egg|eggs|beans|seeds|nuts|juice|water|sauce|soup|oil|flour|whole|white|brown|red|green|yellow|black|sweet|plain|flavored|cream|butter|cake|cookies|pie|apple|orange|corn|wheat|potato|potatoes|tomato|vegetables|fruit|made|prepared|ready|eaten|not|no added|drained|chopped|sliced|mix|powder|low|reduced|free)(?![\p{L}'’&-])/u;
+  /(?<![\p{L}'’&-])(with|without|and|or|the|of|from|raw|cooked|boiled|roasted|baked|fried|dried|dry|frozen|canned|fresh|fat|meat|skin|bone|lean|only|added|salt|sugar|sweetened|unsweetened|milk|cheese|bread|rice|beef|pork|chicken|turkey|fish|lamb|egg|eggs|beans|seeds|nuts|juice|water|sauce|soup|oil|flour|whole|white|brown|green|yellow|black|sweet|plain|flavored|cream|butter|cake|cookies|pie|apple|orange|corn|wheat|potato|potatoes|tomato|vegetables|fruit|made|prepared|ready|eaten|not|no added|drained|chopped|sliced|mix|powder|low|reduced|free)(?![\p{L}'’&-])/u;
+
+// Nombres que en español se usan así.
+const KEPT_IN_ENGLISH = /\b(corned beef|roast beef|(trail|fruit) mix|mix de|cream soda|boston cream pie|lemon pie|frito pie|green goddess|cream of wheat|gefilte fish|seven and seven|frozen)\b/gi;
 
 // Cada regla compara el nombre de USDA con el traducido.
 const CHECKS = [
-  ["crudo", /\braw\b/i, /\bcrud[oa]s?\b/i],
-  ["cocido", /\bcooked\b(?! ham)/i, /\b(cocid|cocinad|cocci[oó]n)/i],
+  ["crudo", /\braw\b(?!.*\bcooked\b)/i, /\bcrud[oa]s?\b/i],
+  ["cocido", /\bcooked\b(?! ham)/i, /\b(precocid|cocid|cocinad|cocci[oó]n)/i],
   ["sin cocinar", /\buncooked\b/i, /\b(crud[oa]s?|sin cocinar|sin cocción)\b/i],
-  ["sin", /\b(without|no|unsalted|unsweetened|skinless|boneless|uncreamed)\b(?! name)/i, /\b(sin|no|ningún)\b/i],
-  ["con", /\bwith\b/i, /\b(con|al|a la|a las|y|en|de)\b/i],
-  ["seco", /\bdried\b/i, /\b(sec[oa]s?|desecad|deshidratad|en polvo|pasas?|orejones|secad)/i],
-  ["congelado", /\bfrozen\b(?! (yogurt|dessert|novelties|daiquiri|margarita|custard|dairy))/i, /\b(congelad|helad)/i],
+  ["sin", /\b(without|no(?!\.)|unsalted|unsweetened|skinless|boneless|uncreamed)\b(?! name)/i, /\b(sin|no|ningún)\b/i],
+  ["con", /\bwith\b/i, /\b(con|sabor|al|a la|a las|y|en|de)\b/i],
+  ["seco", /\bdried\b/i, /\b(sec[oa]s?|desecad|deshidratad|en polvo|pasas?|orejones|secad|liofilizad|semisec)/i],
+  ["congelado", /\bfrozen\b(?! (yogurt|dessert|drink|novelties|daiquiri|margarita|custard|dairy))/i, /\b(congelad|helad|frozen|granizad)/i],
   ["enlatado", /\bcanned\b/i, /\b(enlatad|en lata|lata|en conserva|envasad)/i],
 ];
 
 const numbers = (text) =>
-  (text.replaceAll(",", ".").match(/\d+(?:\.\d+)?|\.\d+/g) ?? []).map(Number).sort((a, b) => a - b).join(" ");
+  (text.replace(/(\d),(?=\d)/g, "$1.").match(/\d+(?:\.\d+)?|\.\d+/g) ?? []).map(Number).sort((a, b) => a - b).join(" ");
 
 /** Problemas de una traducción; vacío si no se detectó ninguno. */
 export function findProblems(en, es) {
   const problems = CHECKS.filter(([, original, translated]) => original.test(en) && !translated.test(es)).map(
     ([label]) => `falta "${label}"`
   );
-  if (/\bcrud[oa]s?\b/i.test(es) && !/\b(raw|uncooked|unprepared|crudit)/i.test(en)) problems.push('sobra "crudo"');
-  if (/\bsin\b/i.test(es) && !/\b(without|no|not|non|free|un\w+|less|only|NFS|NS|calorie|\w+less|plain|excluding|nonfat|0")\b/i.test(en))
+  if (/\bcrud[oa]s?\b/i.test(es) && !/\b(raw|uncooked|unprepared|prosciutto)/i.test(en)) problems.push('sobra "crudo"');
+  if (/\bsin\b/i.test(es.replace(/\([^)]*\)/g, "")) && !/\b(without|no|not|non|free|un\w+|less|only|NFS|NS|calorie|\w+less|excluding|non\w+|off|removed|pitted|crude|trimmed|low calorie|hulled|dehulled|debranned|seeded|cider|pone|batter or dough)\b/i.test(en))
     problems.push('sobra "sin"');
   if (numbers(en) !== numbers(es)) problems.push("no coinciden los números");
-  const english = es.replace(/\([^)]*\)/g, "").match(ENGLISH_WORDS);
+  const english = es.replace(/\([^)]*\)/g, "").replace(KEPT_IN_ENGLISH, "").match(ENGLISH_WORDS);
   if (english) problems.push(`quedó en inglés "${english[0]}"`);
   return problems;
 }
