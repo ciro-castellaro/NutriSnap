@@ -1,10 +1,18 @@
 "use client";
 
+import { useId, useState } from "react";
 import { Trash2, TriangleAlert } from "lucide-react";
+import { NumberField } from "@/components/meals/number-field";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import {
+  FOOD_LIMITS,
+  MAX_FOOD_NAME_LENGTH,
+  scaleFood,
+  type FoodValueField,
+} from "@/lib/nutrition/food-values";
 import type { FoodItem } from "@/types/nutrition";
 
 interface FoodCardProps {
@@ -16,94 +24,91 @@ interface FoodCardProps {
 const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
 export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
+  const nameId = useId();
+  // Valores desde los que se recalcula al cambiar los gramos.
+  const [base, setBase] = useState(food);
+  const [beforeEdit, setBeforeEdit] = useState({ food, base });
   const lowConfidence = food.confidence < LOW_CONFIDENCE_THRESHOLD;
 
-  function updateField(field: keyof FoodItem, value: string) {
-    const numericFields: Array<keyof FoodItem> = ["grams", "calories", "protein", "carbs", "fat"];
-    if (numericFields.includes(field)) {
-      onChange({ ...food, [field]: value === "" ? 0 : Number(value) });
-    } else {
-      onChange({ ...food, [field]: value });
-    }
+  // Un campo vacío es un paso intermedio: vuelve a lo que había antes de editarlo.
+  function restoreBeforeEdit() {
+    setBase(beforeEdit.base);
+    onChange(beforeEdit.food);
+  }
+
+  function handleGramsChange(grams: number | null) {
+    if (grams === null) return restoreBeforeEdit();
+    onChange({ ...scaleFood(base, grams), name: food.name });
+  }
+
+  function handleGramsBlur() {
+    // Recién al terminar de escribir se conoce la cantidad de un alimento que no la tenía.
+    if (base.grams <= 0) setBase(food);
+  }
+
+  function handleValueChange(field: FoodValueField, value: number | null) {
+    if (value === null) return restoreBeforeEdit();
+    const updated = { ...food, [field]: value };
+    setBase(updated);
+    onChange(updated);
+  }
+
+  function valueFieldProps(field: FoodValueField) {
+    return {
+      value: food[field],
+      max: FOOD_LIMITS[field],
+      onFocus: () => setBeforeEdit({ food, base }),
+      onChange: (value: number | null) => handleValueChange(field, value),
+    };
   }
 
   return (
     <Card>
       <CardContent className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex-1">
-            <Label className="text-xs text-muted-foreground">Alimento</Label>
+        <div className="flex items-end gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Label htmlFor={nameId} className="text-xs text-muted-foreground">
+              Alimento
+            </Label>
             <Input
+              id={nameId}
+              className="h-11"
               value={food.name}
+              maxLength={MAX_FOOD_NAME_LENGTH}
               placeholder="Nombre del alimento"
-              onChange={(e) => updateField("name", e.target.value)}
+              onChange={(e) => onChange({ ...food, name: e.target.value })}
             />
           </div>
           <Button
             variant="ghost"
             size="icon"
-            className="mt-4 text-muted-foreground hover:text-destructive"
+            className="size-11 text-muted-foreground hover:text-destructive"
             onClick={onRemove}
-            aria-label="Eliminar alimento"
+            aria-label={food.name ? `Quitar ${food.name}` : "Quitar alimento"}
           >
             <Trash2 className="size-4" />
           </Button>
         </div>
 
         {lowConfidence && (
-          <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-600 dark:text-amber-400">
+          <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-700 dark:text-amber-400">
             <TriangleAlert className="size-3.5 shrink-0" />
             No estoy seguro de este alimento ni de la porción. Revisá los valores.
           </div>
         )}
 
-        <div>
-          <Label className="text-xs text-muted-foreground">Cantidad (g)</Label>
-          <Input
-            type="number"
-            inputMode="decimal"
-            value={food.grams}
-            onChange={(e) => updateField("grams", e.target.value)}
-          />
-        </div>
+        <NumberField
+          label="Cantidad (g)"
+          {...valueFieldProps("grams")}
+          onChange={handleGramsChange}
+          onBlur={handleGramsBlur}
+        />
 
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <Label className="text-xs text-muted-foreground">Calorías</Label>
-            <Input
-              type="number"
-              inputMode="decimal"
-              value={food.calories}
-              onChange={(e) => updateField("calories", e.target.value)}
-            />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">Proteínas (g)</Label>
-            <Input
-              type="number"
-              inputMode="decimal"
-              value={food.protein}
-              onChange={(e) => updateField("protein", e.target.value)}
-            />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">Carbohidratos (g)</Label>
-            <Input
-              type="number"
-              inputMode="decimal"
-              value={food.carbs}
-              onChange={(e) => updateField("carbs", e.target.value)}
-            />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">Grasas (g)</Label>
-            <Input
-              type="number"
-              inputMode="decimal"
-              value={food.fat}
-              onChange={(e) => updateField("fat", e.target.value)}
-            />
-          </div>
+          <NumberField label="Calorías" {...valueFieldProps("calories")} />
+          <NumberField label="Proteínas (g)" {...valueFieldProps("protein")} />
+          <NumberField label="Carbohidratos (g)" {...valueFieldProps("carbs")} />
+          <NumberField label="Grasas (g)" {...valueFieldProps("fat")} />
         </div>
       </CardContent>
     </Card>

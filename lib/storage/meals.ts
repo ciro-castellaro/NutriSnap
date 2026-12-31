@@ -64,14 +64,26 @@ export async function createMeal({ mealType, foods }: CreateMealInput): Promise<
   return meal;
 }
 
-/** Reemplaza los alimentos de una comida. Devuelve null si la comida no existe. */
-export async function updateMeal(id: string, foods: MealFoodInput[]): Promise<Meal | null> {
+/**
+ * Reemplaza los alimentos de una comida y, si se indica, su tipo.
+ * Devuelve null si la comida no existe.
+ */
+export async function updateMeal(
+  id: string,
+  foods: MealFoodInput[],
+  mealType?: MealType
+): Promise<Meal | null> {
   return withStore(MEALS_STORE, "readwrite", async (store) => {
     const existing = await toPromise<Meal | undefined>(store.get(id));
     if (!existing) return null;
 
-    const updated = withFoods(existing, foods);
+    const updated = withFoods({ ...existing, mealType: mealType ?? existing.mealType }, foods);
     await toPromise(store.put(updated));
     return updated;
   });
+}
+
+/** Borra una comida. Si ya no existe, no hace nada. */
+export async function deleteMeal(id: string): Promise<void> {
+  await withStore(MEALS_STORE, "readwrite", (store) => toPromise(store.delete(id)));
 }
