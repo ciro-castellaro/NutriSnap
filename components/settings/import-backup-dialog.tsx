@@ -40,19 +40,22 @@ function describeImport(added: BackupAdditions, goalsReplaced: boolean): string 
   const parts: string[] = [];
   if (added.meals > 0) parts.push(pluralize(added.meals, "comida"));
   if (added.customFoods > 0) parts.push(pluralize(added.customFoods, "alimento"));
-  if (parts.length === 0) return "Objetivos importados";
+  if (parts.length === 0) {
+    return goalsReplaced ? "Objetivos importados" : "Ya tenías todo lo de la copia";
+  }
   if (goalsReplaced) parts.push("tus objetivos");
   return `Importamos ${new Intl.ListFormat("es").format(parts)}`;
 }
 
 export function ImportBackupDialog({
   backup,
-  additions,
+  additions: initialAdditions,
   open,
   onOpenChange,
   onGoalsReplaced,
   onCustomFoodsAdded,
 }: ImportBackupDialogProps) {
+  const [additions, setAdditions] = useState(initialAdditions);
   const [replaceGoals, setReplaceGoals] = useState(false);
   const [importing, setImporting] = useState(false);
   const { goals } = backup;
@@ -61,9 +64,22 @@ export function ImportBackupDialog({
   async function handleImport() {
     setImporting(true);
     try {
-      const added = await importBackup(backup, { replaceGoals });
+      const { added, customFoodsError } = await importBackup(backup, { replaceGoals });
       if (replaceGoals) onGoalsReplaced();
       if (added.customFoods > 0) onCustomFoodsAdded();
+      if (customFoodsError) {
+        // El diálogo queda abierto con lo que falta, para poder reintentar.
+        setAdditions({ ...additions, meals: 0 });
+        setReplaceGoals(false);
+        const reason =
+          customFoodsError instanceof StorageError ? customFoodsError.message : "Probá de nuevo.";
+        toast.error(
+          added.meals > 0 || replaceGoals
+            ? `${describeImport(added, replaceGoals)}, pero no tus alimentos. ${reason}`
+            : `No pudimos importar tus alimentos. ${reason}`
+        );
+        return;
+      }
       toast.success(describeImport(added, replaceGoals));
       onOpenChange(false);
     } catch (error) {

@@ -1,22 +1,21 @@
-// Base local del navegador (IndexedDB). Los datos nunca salen del dispositivo.
-const DATABASE_NAME = "nutrisnap";
-const DATABASE_VERSION = 2;
+// Bases locales del navegador (IndexedDB). Los datos nunca salen del dispositivo.
 
 export const MEALS_STORE = "meals";
 export const MEALS_BY_DATE_INDEX = "consumedAt";
 export const GOALS_STORE = "nutritionGoals";
 export const CUSTOM_FOODS_STORE = "customFoods";
 
-type StoreName = typeof MEALS_STORE | typeof GOALS_STORE | typeof CUSTOM_FOODS_STORE;
+type MealsStoreName = typeof MEALS_STORE | typeof GOALS_STORE;
+type StoreName = MealsStoreName | typeof CUSTOM_FOODS_STORE;
 
-const BLOCKED_TIMEOUT_MS = 5000;
+interface DatabaseDefinition {
+  name: string;
+  version: number;
+  upgrade: (database: IDBDatabase, oldVersion: number) => void;
+}
 
 const UNAVAILABLE_MESSAGE =
   "No pudimos acceder al almacenamiento del dispositivo. Revisá que el navegador no esté en modo privado ni bloquee los datos del sitio.";
-const BLOCKED_MESSAGE =
-  "NutriSnap está abierta en otra pestaña y no pudimos actualizar tus datos. Cerrá las demás pestañas y probá de nuevo.";
-const OUTDATED_MESSAGE =
-  "Esta pestaña tiene una versión anterior de NutriSnap. Cerrala y volvé a abrir la app.";
 const QUOTA_MESSAGE =
   "No queda espacio en el dispositivo para guardar tus datos. Liberá espacio y probá de nuevo.";
 const READ_MESSAGE = "No pudimos leer tus datos guardados. Probá de nuevo.";
@@ -35,59 +34,39 @@ function toStorageError(error: unknown, defaultMessage: string): StorageError {
   return new StorageError(isQuotaError ? QUOTA_MESSAGE : defaultMessage, error);
 }
 
-// Cada versión del esquema agrega su bloque, sin modificar los anteriores.
-function upgradeSchema(database: IDBDatabase, oldVersion: number) {
-  if (oldVersion < 1) {
-    const meals = database.createObjectStore(MEALS_STORE, { keyPath: "id" });
-    meals.createIndex(MEALS_BY_DATE_INDEX, "consumedAt");
-    database.createObjectStore(GOALS_STORE);
-  }
-  if (oldVersion < 2) {
-    database.createObjectStore(CUSTOM_FOODS_STORE, { keyPath: "id" });
-  }
-}
+// En cada base, cada versión del esquema agrega su bloque, sin modificar los anteriores.
+const MEALS_DATABASE: DatabaseDefinition = {
+  name: "nutrisnap",
+  version: 1,
+  upgrade(database, oldVersion) {
+    if (oldVersion < 1) {
+      const meals = database.createObjectStore(MEALS_STORE, { keyPath: "id" });
+      meals.createIndex(MEALS_BY_DATE_INDEX, "consumedAt");
+      database.createObjectStore(GOALS_STORE);
+    }
+  },
+};
 
-// Una pestaña colgada con la versión anterior frena la actualización. El navegador se lo
-// avisa solo al primer pedido, pero los siguientes quedan en espera detrás de él.
-let upgradeBlocked = false;
+// Va aparte para no subir la versión de la base de comidas: una versión anterior de la app,
+// que puede seguir guardada para usar sin conexión, ya no podría abrirla.
+const FOODS_DATABASE: DatabaseDefinition = {
+  name: "nutrisnap-foods",
+  version: 1,
+  upgrade(database, oldVersion) {
+    if (oldVersion < 1) database.createObjectStore(CUSTOM_FOODS_STORE, { keyPath: "id" });
+  },
+};
 
-async function openDatabase(): Promise<IDBDatabase> {
+async function openDatabase({ name, version, upgrade }: DatabaseDefinition): Promise<IDBDatabase> {
   try {
     return await new Promise((resolve, reject) => {
-      const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-      let gaveUp = false;
-      // Lo normal es que la otra pestaña termine enseguida: se espera antes de avisar.
-      const timeout = setTimeout(() => {
-        if (!upgradeBlocked) return;
-        gaveUp = true;
-        reject(new StorageError(BLOCKED_MESSAGE, null));
-      }, BLOCKED_TIMEOUT_MS);
-
-      request.onblocked = () => {
-        upgradeBlocked = true;
-      };
-      request.onupgradeneeded = (event) => {
-        upgradeBlocked = false;
-        upgradeSchema(request.result, event.oldVersion);
-      };
-      request.onsuccess = () => {
-        clearTimeout(timeout);
-        upgradeBlocked = false;
-        const database = request.result;
-        // Deja que otra pestaña actualice la base. Lo que esté en curso termina igual.
-        database.onversionchange = () => database.close();
-        if (gaveUp) database.close();
-        else resolve(database);
-      };
-      request.onerror = () => {
-        clearTimeout(timeout);
-        reject(request.error);
-      };
+      const request = indexedDB.open(name, version);
+      request.onupgradeneeded = (event) => upgrade(request.result, event.oldVersion);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
     });
   } catch (error) {
-    if (error instanceof StorageError) throw error;
-    const isOutdated = error instanceof DOMException && error.name === "VersionError";
-    throw toStorageError(error, isOutdated ? OUTDATED_MESSAGE : UNAVAILABLE_MESSAGE);
+    throw toStorageError(error, UNAVAILABLE_MESSAGE);
   }
 }
 
@@ -104,11 +83,13 @@ export function toPromise<T>(request: IDBRequest<T>): Promise<T> {
  * mientras la app está en segundo plano.
  */
 export async function withTransaction<T>(
-  storeNames: StoreName | readonly StoreName[],
+  storeNames: StoreName | MealsStoreName[],
   mode: "readonly" | "readwrite",
   operation: (transaction: IDBTransaction) => Promise<T>
 ): Promise<T> {
-  const database = await openDatabase();
+  const database = await openDatabase(
+    storeNames === CUSTOM_FOODS_STORE ? FOODS_DATABASE : MEALS_DATABASE
+  );
   try {
     const transaction = database.transaction(storeNames, mode);
     const committed = new Promise<void>((resolve, reject) => {

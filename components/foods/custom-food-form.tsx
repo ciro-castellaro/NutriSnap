@@ -21,6 +21,11 @@ interface CustomFoodFormProps {
   food?: CatalogFood;
   onSaved: (food: CatalogFood) => void;
   onCancel: () => void;
+  /**
+   * Avisa cuando empieza y termina de guardar. Quien lo muestre en un diálogo no debería
+   * dejar que se cierre mientras tanto.
+   */
+  onSavingChange?: (saving: boolean) => void;
 }
 
 type Nutrient = keyof FoodNutrients;
@@ -61,7 +66,13 @@ function findErrors(name: string, values: NutrientValues): FormErrors {
   return errors;
 }
 
-export function CustomFoodForm({ initialName = "", food, onSaved, onCancel }: CustomFoodFormProps) {
+export function CustomFoodForm({
+  initialName = "",
+  food,
+  onSaved,
+  onCancel,
+  onSavingChange,
+}: CustomFoodFormProps) {
   const nameId = useId();
   const nameErrorId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -101,6 +112,7 @@ export function CustomFoodForm({ initialName = "", food, onSaved, onCancel }: Cu
       per100g: { calories, protein, carbs, fat, fiber },
     };
     setSaving(true);
+    onSavingChange?.(true);
     try {
       await saveCustomFood(saved);
     } catch (error) {
@@ -111,8 +123,10 @@ export function CustomFoodForm({ initialName = "", food, onSaved, onCancel }: Cu
           : "No pudimos guardar el alimento. Probá de nuevo."
       );
       setSaving(false);
+      onSavingChange?.(false);
       return;
     }
+    onSavingChange?.(false);
     // Sigue en "guardando" hasta que se cierre, para no crear el alimento dos veces.
     onSaved(saved);
   }

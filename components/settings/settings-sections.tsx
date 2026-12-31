@@ -13,14 +13,14 @@ export function SettingsSections() {
 
   return (
     <>
-      <GoalsSettings key={goalsRevision} />
+      <GoalsSettings key={`goals-${goalsRevision}`} />
       <AiKeysSection />
       <DataSection
         onGoalsReplaced={() => setGoalsRevision((revision) => revision + 1)}
         onCustomFoodsAdded={() => setCustomFoodsRevision((revision) => revision + 1)}
       />
       {/* Última porque crece al cargar: así no mueve las secciones a las que se llega por link. */}
-      <CustomFoodsSection key={customFoodsRevision} />
+      <CustomFoodsSection key={`foods-${customFoodsRevision}`} />
     </>
   );
 }

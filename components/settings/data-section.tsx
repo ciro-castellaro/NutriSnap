@@ -46,11 +46,16 @@ export function DataSection({ onGoalsReplaced, onCustomFoodsAdded }: DataSection
   async function handleExport() {
     setBusy("export");
     try {
-      const backup = await createBackup();
+      const { backup, customFoodsMissing } = await createBackup();
       if (isEmptyBackup(backup)) {
-        toast.info("Todavía no tenés datos para exportar.");
+        if (customFoodsMissing) toast.error("No pudimos leer tus alimentos. Probá de nuevo.");
+        else toast.info("Todavía no tenés datos para exportar.");
       } else if (await shareBackup(backup)) {
-        toast.success("Copia exportada");
+        if (customFoodsMissing) {
+          toast.warning("Exportamos la copia sin tus alimentos, porque no pudimos leerlos.");
+        } else {
+          toast.success("Copia exportada");
+        }
       }
     } catch (error) {
       toast.error(toErrorMessage(error, "No pudimos exportar tus datos. Probá de nuevo."));

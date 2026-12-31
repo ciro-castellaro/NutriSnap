@@ -35,7 +35,7 @@ Meals, custom foods and nutrition goals are stored in the browser's IndexedDB, o
 
 ### Custom foods and fiber
 
-* Custom foods are created, edited and deleted in the settings page, with their values per 100 g. Changing or deleting one never modifies meals that were already saved.
+* Custom foods are created, edited and deleted in the settings page, with their values per 100 g. They have their own IndexedDB database (`nutrisnap-foods`), so the version of the meals database does not change and an older copy of the app saved for offline use can still open it. Changing or deleting one never modifies meals that were already saved.
 * Fiber is optional. When it is not known (photos, meals saved before it existed, labels that omit it) it is shown as "Sin dato", never as 0, and a meal total that includes unknown values is marked as partial.
 
 ## AI Keys
