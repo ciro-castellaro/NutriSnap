@@ -39,7 +39,9 @@ export function MealsHistory() {
     );
   }
 
-  if (history.status === "error") return <LoadError message={history.message} />;
+  if (history.status === "error") {
+    return <LoadError message={history.message} onRetry={history.retry} />;
+  }
 
   const groups = groupByDay(history.data);
 

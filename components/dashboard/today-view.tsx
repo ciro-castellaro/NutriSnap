@@ -25,7 +25,9 @@ export function TodayView() {
     );
   }
 
-  if (today.status === "error") return <LoadError message={today.message} />;
+  if (today.status === "error") {
+    return <LoadError message={today.message} onRetry={today.retry} />;
+  }
 
   const [meals, goal] = today.data;
 

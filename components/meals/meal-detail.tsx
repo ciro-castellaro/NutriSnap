@@ -34,7 +34,9 @@ function StoredMeal({ id }: { id: string }) {
   const stored = useStoredData(loadMeal);
 
   if (stored.status === "loading") return <MealDetailSkeleton />;
-  if (stored.status === "error") return <LoadError message={stored.message} />;
+  if (stored.status === "error") {
+    return <LoadError message={stored.message} onRetry={stored.retry} />;
+  }
 
   const meal = stored.data;
   if (!meal) return <LoadError message="No encontramos esa comida." />;

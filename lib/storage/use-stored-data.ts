@@ -8,10 +8,13 @@ const DAY_CHECK_INTERVAL_MS = 30_000;
 export type StoredData<T> =
   | { status: "loading" }
   | { status: "ready"; data: T }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; retry: () => void };
 
 interface UseStoredDataOptions {
-  /** Vuelve a leer cuando la app pasa a primer plano o cambia el día. */
+  /**
+   * Vuelve a leer cuando la app pasa a primer plano o cambia el día. Si falla,
+   * se siguen mostrando los datos ya leídos, salvo que sean de otro día.
+   */
   keepFresh?: boolean;
 }
 
@@ -25,21 +28,32 @@ export function useStoredData<T>(
   useEffect(() => {
     // Solo cuenta la última lectura: una anterior que termine tarde se ignora.
     let latestRead = 0;
-    let loadedDay = "";
+    let lastReadDay = "";
+    let shownDataDay: string | null = null;
 
     async function refresh() {
       const read = ++latestRead;
-      loadedDay = getDayKey(new Date());
-      let next: StoredData<T>;
+      const day = getDayKey(new Date());
+      lastReadDay = day;
       try {
-        next = { status: "ready", data: await load() };
+        const data = await load();
+        if (read !== latestRead) return;
+        shownDataDay = day;
+        setState({ status: "ready", data });
       } catch (error) {
-        next = {
+        if (read !== latestRead || shownDataDay === getDayKey(new Date())) return;
+        shownDataDay = null;
+        setState({
           status: "error",
           message: error instanceof Error ? error.message : "No pudimos leer tus datos.",
-        };
+          retry,
+        });
       }
-      if (read === latestRead) setState(next);
+    }
+
+    function retry() {
+      setState({ status: "loading" });
+      void refresh();
     }
 
     function handleVisibilityChange() {
@@ -52,7 +66,7 @@ export function useStoredData<T>(
     if (keepFresh) {
       document.addEventListener("visibilitychange", handleVisibilityChange);
       dayCheck = setInterval(() => {
-        if (getDayKey(new Date()) !== loadedDay) void refresh();
+        if (getDayKey(new Date()) !== lastReadDay) void refresh();
       }, DAY_CHECK_INTERVAL_MS);
     }
 

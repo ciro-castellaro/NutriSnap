@@ -18,7 +18,9 @@ export function GoalsSettings() {
     );
   }
 
-  if (goal.status === "error") return <LoadError message={goal.message} />;
+  if (goal.status === "error") {
+    return <LoadError message={goal.message} onRetry={goal.retry} />;
+  }
 
   return <GoalsForm goal={goal.data} />;
 }
