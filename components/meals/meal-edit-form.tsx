@@ -2,83 +2,55 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { FoodCard } from "@/components/meals/food-card";
+import { DeleteMealDialog } from "@/components/meals/delete-meal-dialog";
+import { MealFoodsEditor } from "@/components/meals/meal-foods-editor";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { sumFoodTotals } from "@/lib/nutrition/calculations";
 import { updateMealAction } from "@/lib/nutrition/actions";
-import type { FoodItem } from "@/types/nutrition";
+import { normalizeFood, toMealFoodInput } from "@/lib/nutrition/food-values";
+import type { Meal, MealType } from "@/types/nutrition";
 
 interface MealEditFormProps {
-  mealId: string;
-  initialFoods: FoodItem[];
+  meal: Meal;
+  onSaved: (mealType: MealType) => void;
 }
 
-export function MealEditForm({ mealId, initialFoods }: MealEditFormProps) {
-  const [foods, setFoods] = useState(initialFoods);
+export function MealEditForm({ meal, onSaved }: MealEditFormProps) {
+  const [foods, setFoods] = useState(() => meal.foods.map(normalizeFood));
+  const [mealType, setMealType] = useState(meal.mealType);
   const [saving, setSaving] = useState(false);
-  const totals = sumFoodTotals(foods);
-
-  function updateFood(updated: FoodItem) {
-    setFoods((prev) => prev.map((food) => (food.id === updated.id ? updated : food)));
-  }
-
-  function removeFood(id: string) {
-    setFoods((prev) => prev.filter((food) => food.id !== id));
-  }
 
   async function handleSave() {
+    // En iOS tocar el botón no saca el foco del campo: se cierra la edición en curso para
+    // que vaciarlo después no vuelva a los valores anteriores a guardar.
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     setSaving(true);
-    const result = await updateMealAction({
-      mealId,
-      foods: foods.map(({ name, grams, calories, protein, carbs, fat, confidence }) => ({
-        name,
-        grams,
-        calories,
-        protein,
-        carbs,
-        fat,
-        confidence,
-      })),
-    });
-
-    if (result.error) {
-      toast.error(result.error);
+    try {
+      const result = await updateMealAction({
+        mealId: meal.id,
+        mealType,
+        foods: foods.map(toMealFoodInput),
+      });
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Comida actualizada");
+      onSaved(mealType);
+    } catch {
+      toast.error("No pudimos guardar los cambios. Probá de nuevo.");
+    } finally {
       setSaving(false);
-      return;
     }
-
-    toast.success("Comida actualizada");
-    setSaving(false);
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        {foods.map((food) => (
-          <FoodCard
-            key={food.id}
-            food={food}
-            onChange={updateFood}
-            onRemove={() => removeFood(food.id)}
-          />
-        ))}
-      </div>
-
-      <Card>
-        <CardContent className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <span className="font-medium">Total</span>
-            <span className="text-lg font-semibold tabular-nums">
-              {Math.round(totals.calories)} kcal
-            </span>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            P {Math.round(totals.protein)} g · C {Math.round(totals.carbs)} g · G{" "}
-            {Math.round(totals.fat)} g
-          </p>
-        </CardContent>
-      </Card>
+      <MealFoodsEditor
+        foods={foods}
+        mealType={mealType}
+        onFoodsChange={setFoods}
+        onMealTypeChange={setMealType}
+      />
 
       <Button
         size="lg"
@@ -88,6 +60,8 @@ export function MealEditForm({ mealId, initialFoods }: MealEditFormProps) {
       >
         {saving ? "Guardando..." : "Guardar cambios"}
       </Button>
+
+      <DeleteMealDialog mealId={meal.id} />
     </div>
   );
 }
