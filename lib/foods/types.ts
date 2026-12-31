@@ -1,4 +1,4 @@
-export type FoodSource = "usda-foundation" | "usda-sr-legacy" | "usda-survey" | "custom";
+export type FoodSource = "usda-foundation" | "usda-sr-legacy" | "usda-survey" | "taco" | "custom";
 
 /** Valores por cada 100 g. */
 export interface FoodNutrients {
@@ -11,13 +11,15 @@ export interface FoodNutrients {
 }
 
 export interface CatalogFood {
-  /** "usda:<FDC ID>", o un id propio en los personalizados. */
+  /** "usda:<FDC ID>", "taco:<número>", o un id propio en los personalizados. */
   id: string;
   source: FoodSource;
-  /** Identificador original de USDA; null en los personalizados. */
+  /** Identificador original de USDA; null en los demás. */
   fdcId: number | null;
+  /** Identificador en una fuente que no es USDA: el número de alimento de TACO. */
+  code?: string;
   name: string;
-  /** Nombre original en inglés; null en los personalizados. */
+  /** Nombre en la fuente, en su idioma; null en los personalizados. */
   originalName: string | null;
   /** Otros nombres con los que se lo busca. */
   aliases: string[];

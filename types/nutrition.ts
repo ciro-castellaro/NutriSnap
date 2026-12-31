@@ -14,7 +14,7 @@ export interface FoodItem {
   fiber?: number | null;
   confidence: number;
   /** De qué base salió el alimento. No está si se cargó a mano o con una foto. */
-  origin?: { source: FoodSource; fdcId: number | null };
+  origin?: { source: FoodSource; fdcId: number | null; code?: string };
 }
 
 export interface Meal {

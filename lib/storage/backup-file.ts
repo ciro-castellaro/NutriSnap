@@ -8,7 +8,7 @@ import type { Meal, NutritionGoal } from "@/types/nutrition";
 
 const APP_ID = "nutrisnap";
 /** Subir solo si cambia el formato, y seguir aceptando las versiones anteriores. */
-const FORMAT_VERSION = 2;
+const FORMAT_VERSION = 3;
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_MEALS = 50_000;
@@ -170,7 +170,11 @@ export function serializeBackup({ exportedAt, meals, goals, customFoods }: Backu
         fat: food.fat,
         fiber: food.fiber ?? null,
         confidence: food.confidence,
-        origin: food.origin && { source: food.origin.source, fdcId: food.origin.fdcId },
+        origin: food.origin && {
+          source: food.origin.source,
+          fdcId: food.origin.fdcId,
+          code: food.origin.code,
+        },
       })),
     })),
     goals: goals && {

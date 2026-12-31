@@ -41,7 +41,7 @@ export function FoodAmountStep({ food, onAdd, onBack }: FoodAmountStepProps) {
       <div className="flex flex-col gap-1">
         <p className="font-medium break-words">{food.name}</p>
         <p className="text-xs text-muted-foreground">
-          {food.source === "custom" ? "Tuyo" : `USDA · FDC ID ${food.fdcId}`}
+          {describeSource(food)}
         </p>
       </div>
 
@@ -84,6 +84,11 @@ export function FoodAmountStep({ food, onAdd, onBack }: FoodAmountStepProps) {
       </div>
     </form>
   );
+}
+
+function describeSource({ source, fdcId, code }: CatalogFood): string {
+  if (source === "custom") return "Tuyo";
+  return source === "taco" ? `TACO · N.º ${code}` : `USDA · FDC ID ${fdcId}`;
 }
 
 function Value({ label, color, text }: { label: string; color?: string; text: string }) {

@@ -6,11 +6,11 @@ const DRY_STAPLE =
 
 /**
  * Si los valores son del alimento crudo o cocido, que cambia mucho las calorías por 100 g.
- * Sale del nombre original; null si no lo dice.
+ * Sale del nombre original, que en TACO está en portugués; null si no lo dice.
  */
 export function getPreparation({ originalName }: CatalogFood): "Crudo" | "Cocido" | null {
   if (!originalName) return null;
-  if (/\b(cooked|boiled)\b/i.test(originalName)) return "Cocido";
+  if (/\b(cooked|boiled|cozid[oa])\b/i.test(originalName)) return "Cocido";
   // "fried, from raw" es un alimento cocido, sin decirlo.
   const isRaw = /(?<!from )\b(raw|uncooked)\b/i.test(originalName) || DRY_STAPLE.test(originalName);
   return isRaw ? "Crudo" : null;

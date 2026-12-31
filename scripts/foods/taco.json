@@ -1,0 +1,27 @@
+{
+  "source": "Tabela brasileira de composição de alimentos / NEPA – UNICAMP. 4. ed. rev. e ampl. Campinas: NEPA-UNICAMP, 2011. 161 p.",
+  "url": "https://nepa.unicamp.br/publicacoes/tabela-taco-pdf/",
+  "columns": ["number", "pt", "es", "calories", "protein", "carbs", "fat", "fiber"],
+  "foods": [
+    [129, "Mandioca, cozida", "Mandioca, hervida", 125, 0.6, 30.1, 0.3, 1.6],
+    [132, "Mandioca, frita", "Mandioca, frita", 300, 1.4, 50.3, 11.2, 1.9],
+    [136, "Nhoque, batata, cozido", "Ñoquis de papa, hervidos", 181, 5.9, 36.8, 1.9, 1.8],
+    [340, "Carne, bovina, contra-filé, à milanesa", "Milanesa de carne vacuna, frita", 352, 20.6, 12.2, 24.0, 0.4],
+    [342, "Carne, bovina, contra-filé de costela, grelhado", "Carne vacuna, ojo de bife (bife ancho sin tapa), a la parrilla", 275, 29.9, 0.0, 16.3, null],
+    [344, "Carne, bovina, contra-filé, com gordura, grelhado", "Carne vacuna, bife de chorizo, con grasa, a la parrilla", 278, 32.4, 0.0, 15.5, null],
+    [346, "Carne, bovina, contra-filé, sem gordura, grelhado", "Carne vacuna, bife de chorizo, sin grasa, a la parrilla", 194, 35.9, 0.0, 4.5, null],
+    [347, "Carne, bovina, costela, assada", "Carne vacuna, asado de tira, cocido al horno", 373, 28.8, 0.0, 27.7, null],
+    [351, "Carne, bovina, coxão mole, sem gordura, cozido", "Carne vacuna, nalga, sin grasa, cocida", 219, 32.4, 0.0, 8.9, null],
+    [356, "Carne, bovina, fígado, grelhado", "Hígado vacuno, a la parrilla", 225, 29.9, 4.2, 9.0, null],
+    [358, "Carne, bovina, filé mingnon, sem gordura, grelhado", "Carne vacuna, lomo, sin grasa, a la parrilla", 220, 32.8, 0.0, 8.8, null],
+    [363, "Carne, bovina, lagarto, cozido", "Carne vacuna, peceto, cocido", 222, 32.9, 0.0, 9.1, null],
+    [365, "Carne, bovina, língua, cozida", "Lengua vacuna, cocida", 315, 21.4, 0.0, 24.8, null],
+    [370, "Carne, bovina, miolo de alcatra, sem gordura, grelhado", "Carne vacuna, cuadril, sin grasa, a la parrilla", 241, 31.9, 0.0, 11.6, null],
+    [377, "Carne, bovina, patinho, sem gordura, grelhado", "Carne vacuna, bola de lomo, sin grasa, a la parrilla", 219, 35.9, 0.0, 7.3, null],
+    [381, "Carne, bovina, picanha, com gordura, grelhada", "Carne vacuna, tapa de cuadril, con grasa, a la parrilla", 289, 26.4, 0.0, 19.5, null],
+    [401, "Frango, filé, à milanesa", "Milanesa de pollo, frita", 221, 28.5, 7.5, 7.8, 1.1],
+    [430, "Porco, costela, assada", "Cerdo, costillar, asado al horno", 402, 30.2, 0.0, 30.3, null],
+    [435, "Porco, pernil, assado", "Cerdo, pernil (pata), asado al horno", 262, 32.1, 0.0, 13.9, null],
+    [476, "Chá, mate, infusão 5%", "Mate cocido, infusión sin azúcar", 3, 0.0, 0.6, 0.1, null]
+  ]
+}

@@ -11,7 +11,7 @@ export function toFoodItem(food: CatalogFood, grams: number): FoodItem {
     grams: 100,
     ...food.per100g,
     confidence: 1,
-    origin: { source: food.source, fdcId: food.fdcId },
+    origin: { source: food.source, fdcId: food.fdcId, ...(food.code && { code: food.code }) },
   };
   return scaleFood(per100g, grams);
 }
