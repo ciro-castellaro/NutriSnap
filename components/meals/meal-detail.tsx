@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { LoadError } from "@/components/load-error";
 import { MealEditForm } from "@/components/meals/meal-edit-form";
 import { Skeleton } from "@/components/ui/skeleton";
-import { APP_TIME_ZONE } from "@/lib/nutrition/dates";
 import { getMealById } from "@/lib/storage/meals";
 import { useStoredData } from "@/lib/storage/use-stored-data";
 import { MEAL_TYPE_LABELS } from "@/types/nutrition";
@@ -47,7 +46,6 @@ function StoredMeal({ id }: { id: string }) {
         <h1 className="text-xl font-semibold">{MEAL_TYPE_LABELS[meal.mealType]}</h1>
         <p className="text-sm text-muted-foreground">
           {new Date(meal.consumedAt).toLocaleString("es-AR", {
-            timeZone: APP_TIME_ZONE,
             day: "numeric",
             month: "long",
             hour: "2-digit",
