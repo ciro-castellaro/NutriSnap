@@ -20,7 +20,7 @@ export function createAliasFinder() {
 }
 
 const ENGLISH_WORDS =
-  /(?<![\p{L}'’&-])(with|without|and|or|the|of|from|raw|cooked|boiled|roasted|baked|fried|dried|dry|frozen|canned|fresh|fat|meat|skin|bone|lean|only|added|salt|sugar|sweetened|unsweetened|milk|cheese|bread|rice|beef|pork|chicken|turkey|fish|lamb|egg|eggs|beans|seeds|nuts|juice|water|sauce|soup|oil|flour|whole|white|brown|red|green|yellow|black|sweet|plain|flavored|cream|butter|cake|cookies|pie|apple|orange|corn|wheat|potato|potatoes|tomato|vegetables|fruit|made|prepared|ready|eaten|not|no added|drained|chopped|sliced|mix|powder|low|reduced|free)(?![\p{L}'’&-])/iu;
+  /(?<![\p{L}'’&-])(with|without|and|or|the|of|from|raw|cooked|boiled|roasted|baked|fried|dried|dry|frozen|canned|fresh|fat|meat|skin|bone|lean|only|added|salt|sugar|sweetened|unsweetened|milk|cheese|bread|rice|beef|pork|chicken|turkey|fish|lamb|egg|eggs|beans|seeds|nuts|juice|water|sauce|soup|oil|flour|whole|white|brown|red|green|yellow|black|sweet|plain|flavored|cream|butter|cake|cookies|pie|apple|orange|corn|wheat|potato|potatoes|tomato|vegetables|fruit|made|prepared|ready|eaten|not|no added|drained|chopped|sliced|mix|powder|low|reduced|free)(?![\p{L}'’&-])/u;
 
 // Cada regla compara el nombre de USDA con el traducido.
 const CHECKS = [
@@ -43,7 +43,7 @@ export function findProblems(en, es) {
     ([label]) => `falta "${label}"`
   );
   if (/\bcrud[oa]s?\b/i.test(es) && !/\b(raw|uncooked|unprepared|crudit)/i.test(en)) problems.push('sobra "crudo"');
-  if (/\bsin\b/i.test(es) && !/\b(without|no|not|non|free|un\w+|less|only|\w+less|plain|excluding|nonfat|0")\b/i.test(en))
+  if (/\bsin\b/i.test(es) && !/\b(without|no|not|non|free|un\w+|less|only|NFS|NS|calorie|\w+less|plain|excluding|nonfat|0")\b/i.test(en))
     problems.push('sobra "sin"');
   if (numbers(en) !== numbers(es)) problems.push("no coinciden los números");
   const english = es.replace(/\([^)]*\)/g, "").match(ENGLISH_WORDS);
