@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireUserId } from "@/lib/auth/actions";
 import { getMealById } from "@/lib/db/meals";
+import { APP_TIME_ZONE } from "@/lib/nutrition/dates";
 import { toMealDTO } from "@/lib/nutrition/mappers";
 import { MealEditForm } from "@/components/meals/meal-edit-form";
 import { MEAL_TYPE_LABELS } from "@/types/nutrition";
@@ -24,6 +25,7 @@ export default async function MealDetailPage({
         <h1 className="text-xl font-semibold">{MEAL_TYPE_LABELS[meal.mealType]}</h1>
         <p className="text-sm text-muted-foreground">
           {new Date(meal.consumedAt).toLocaleString("es-AR", {
+            timeZone: APP_TIME_ZONE,
             day: "numeric",
             month: "long",
             hour: "2-digit",

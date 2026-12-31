@@ -1,3 +1,4 @@
+import { APP_TIME_ZONE, getDayKey } from "@/lib/nutrition/dates";
 import type { FoodItem, MealType } from "@/types/nutrition";
 
 export function generateId(): string {
@@ -39,19 +40,18 @@ export function inferMealType(date: Date = new Date()): MealType {
   return "dinner";
 }
 
-export function formatDayLabel(dateIso: string): string {
+export function formatDayLabel(dateIso: string, now: Date = new Date()): string {
   const date = new Date(dateIso);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
+  const dayKey = getDayKey(date);
 
-  const isSameDay = (a: Date, b: Date) =>
-    a.toDateString() === b.toDateString();
+  if (dayKey === getDayKey(now)) return "Hoy";
+  if (dayKey === getDayKey(now, -1)) return "Ayer";
 
-  if (isSameDay(date, today)) return "Hoy";
-  if (isSameDay(date, yesterday)) return "Ayer";
-
-  return date.toLocaleDateString("es-AR", { day: "numeric", month: "long" });
+  return date.toLocaleDateString("es-AR", {
+    timeZone: APP_TIME_ZONE,
+    day: "numeric",
+    month: "long",
+  });
 }
 
 export function createEmptyFoodItem(): FoodItem {

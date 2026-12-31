@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import { getDayRange } from "@/lib/nutrition/dates";
 import type { MealType } from "@/lib/generated/prisma/client";
 
 export interface CreateMealFoodInput {
@@ -17,24 +18,12 @@ export interface CreateMealInput {
   foods: CreateMealFoodInput[];
 }
 
-function startOfDay(date: Date): Date {
-  const start = new Date(date);
-  start.setHours(0, 0, 0, 0);
-  return start;
-}
-
-function endOfDay(date: Date): Date {
-  const end = new Date(date);
-  end.setHours(23, 59, 59, 999);
-  return end;
-}
-
 export async function getTodayMeals(userId: string) {
-  const now = new Date();
+  const { start, end } = getDayRange(new Date());
   return prisma.meal.findMany({
     where: {
       userId,
-      consumedAt: { gte: startOfDay(now), lte: endOfDay(now) },
+      consumedAt: { gte: start, lt: end },
     },
     include: { foods: true },
     orderBy: { consumedAt: "asc" },
