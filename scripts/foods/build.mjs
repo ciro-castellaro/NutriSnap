@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DATASETS, downloadLatest, readFoods } from "./datasets.mjs";
-import { mergeSameNames, normalizeFood, removeDuplicates } from "./normalize.mjs";
+import { describeDifference, mergeSameNames, normalizeFood, removeDuplicates } from "./normalize.mjs";
 import { createAliasFinder, createTranslator, findProblems } from "./translations.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -14,6 +14,8 @@ const OUTPUT_FOLDER = path.join(ROOT, "public/foods");
 const URL_FILE = path.join(ROOT, "lib/foods/catalog-url.ts");
 const SERVICE_WORKER = path.join(ROOT, "public/sw.js");
 const LIST_LIMIT = 40;
+// El límite de la app para el nombre de un alimento guardado (MAX_FOOD_NAME_LENGTH).
+const MAX_NAME_LENGTH = 120;
 
 const files = await downloadLatest(RAW_FOLDER);
 const candidates = [];
@@ -45,12 +47,18 @@ const named = distinct.map((food) => {
     return { ...food, name: originalName, aliases: [] };
   }
   const { es, detail, aliases } = translation;
+  if (/\d/.test(detail)) problems.push(`${fdcId} ${originalName}: el detalle "${detail}" lleva una cantidad`);
   const found = findProblems(originalName, es);
   if (found.length > 0) problems.push(`${fdcId} ${originalName} => ${es}: ${found.join(", ")}`);
   const name = detail ? `${es}, ${detail}` : es;
   return { ...food, name, aliases: findAliases(name, aliases) };
 });
-const { kept, merged, conflicts } = mergeSameNames(named);
+const { kept, merged, sameName } = mergeSameNames(named);
+for (const foods of sameName) {
+  const details = describeDifference(foods);
+  foods.forEach((food, index) => (food.name = `${food.name}, ${details[index]}`));
+}
+checkNames(kept);
 const rows = kept.map(({ fdcId, source, name, originalName, aliases, values }) => [
   fdcId,
   source,
@@ -84,12 +92,22 @@ report("Sin traducción", untranslated);
 report("Cambiaron de nombre: revisar la traducción", renamed);
 report("Traducciones para revisar", problems);
 report(
-  "Mismo nombre y valores distintos: falta un dato que los distinga",
-  conflicts.map((foods) =>
-    [foods[0].name, ...foods.map((food) => `${food.fdcId} ${food.originalName} (${food.values.join("/")})`)].join("\n    ")
-  )
+  "Mismo nombre y valores distintos: se agregó el dato que los distingue",
+  sameName.flat().map((food) => `${food.fdcId} ${food.originalName} => ${food.name} (${food.values.join("/")})`)
 );
 report("Unidos por tener el mismo nombre y valores similares", merged.map((food) => `${food.fdcId} ${food.originalName} => ${food.name}`));
+
+/** Sin nombres largos ni repetidos: en la app no se podrían guardar o distinguir. */
+function checkNames(foods) {
+  const names = new Set();
+  const errors = [];
+  for (const { fdcId, name } of foods) {
+    if (name.length > MAX_NAME_LENGTH) errors.push(`${fdcId} ${name}: ${name.length} caracteres`);
+    if (names.has(name.toLowerCase())) errors.push(`${fdcId} ${name}: repetido`);
+    names.add(name.toLowerCase());
+  }
+  if (errors.length > 0) throw new Error(`Nombres para corregir (hasta ${MAX_NAME_LENGTH}, sin repetir):\n  ${errors.join("\n  ")}`);
+}
 
 function report(title, items) {
   console.log(`\n${title}: ${items.length}`);
