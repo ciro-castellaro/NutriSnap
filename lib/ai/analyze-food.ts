@@ -57,15 +57,16 @@ const TIMEOUT_TITLE = "El análisis tarda demasiado";
 const TIMEOUT_DETAIL = "Puede ser tu conexión o el proveedor de IA. Tu foto está bien.";
 
 // Si fallan varios proveedores se muestra un solo error, en este orden: primero los
-// que el usuario puede resolver, después los que solo piden esperar.
+// que el usuario puede resolver, después los que solo piden esperar. La foto se señala
+// solo si no hubo otra causa.
 const ERROR_PRIORITY: ProviderErrorKind[] = [
   "invalid-key",
   "forbidden",
   "quota",
-  "unreadable",
   "rejected",
   "unsupported-region",
   ...TEMPORARY,
+  "unreadable",
 ];
 
 function toAnalyzeFoodError(
