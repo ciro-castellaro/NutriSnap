@@ -5,8 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DATASETS, downloadLatest, readFoods } from "./datasets.mjs";
-import { normalizeFood, removeDuplicates } from "./normalize.mjs";
-import { createAliasFinder, findProblems, readTranslations } from "./translations.mjs";
+import { mergeSameNames, normalizeFood, removeDuplicates } from "./normalize.mjs";
+import { createAliasFinder, createTranslator, findProblems } from "./translations.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const RAW_FOLDER = path.join(ROOT, "scripts/foods/raw");
@@ -27,31 +27,38 @@ files.forEach(({ file, published }, source) => {
   incomplete += raw.length - foods.length;
   console.log(`${DATASETS[source].source} (${published}): ${raw.length} alimentos, ${foods.length} completos`);
 });
-const { kept, duplicates } = removeDuplicates(candidates);
+const { kept: distinct, duplicates } = removeDuplicates(candidates);
 
-const translations = readTranslations();
+const translate = createTranslator();
 const findAliases = createAliasFinder();
 const untranslated = [];
 const renamed = [];
 const problems = [];
-const byName = new Map();
 
-const rows = kept.map(({ fdcId, source, originalName, values }) => {
-  const translation = translations[fdcId];
-  if (!translation) untranslated.push(`${fdcId} ${originalName}`);
-  else if (translation.en !== originalName) renamed.push(`${fdcId} ${translation.en} -> ${originalName}`);
-
+const named = distinct.map((food) => {
+  const { fdcId, originalName } = food;
+  const { translation, previousName } = translate(food);
   // Sin una traducción al día se muestra el nombre original: la vieja puede ser de otra cosa.
-  const isCurrent = translation?.en === originalName;
-  const name = isCurrent ? translation.es : originalName;
-  if (isCurrent) {
-    const found = findProblems(originalName, name);
-    if (found.length > 0) problems.push(`${fdcId} ${originalName} => ${name}: ${found.join(", ")}`);
-    byName.set(name.toLowerCase(), [...(byName.get(name.toLowerCase()) ?? []), fdcId]);
+  if (!translation) {
+    if (previousName) renamed.push(`${fdcId} ${previousName} -> ${originalName}`);
+    else untranslated.push(`${fdcId} ${originalName}`);
+    return { ...food, name: originalName, aliases: [] };
   }
-  return [fdcId, source, name, originalName, isCurrent ? findAliases(name, translation.aliases) : [], ...values];
+  const { es, detail, aliases } = translation;
+  const found = findProblems(originalName, es);
+  if (found.length > 0) problems.push(`${fdcId} ${originalName} => ${es}: ${found.join(", ")}`);
+  const name = detail ? `${es}, ${detail}` : es;
+  return { ...food, name, aliases: findAliases(name, aliases) };
 });
-const repeated = [...byName].filter(([, ids]) => ids.length > 1).map(([name, ids]) => `${ids.join(", ")} ${name}`);
+const { kept, merged, conflicts } = mergeSameNames(named);
+const rows = kept.map(({ fdcId, source, name, originalName, aliases, values }) => [
+  fdcId,
+  source,
+  name,
+  originalName,
+  aliases,
+  ...values,
+]);
 
 const content = JSON.stringify({ format: 1, foods: rows }).replaceAll("],[", "],\n[") + "\n";
 // El nombre cambia solo si cambia el contenido: así se puede guardar para siempre.
@@ -72,11 +79,17 @@ const updatedWorker = worker.replace(/^const FOODS_URL = ".*";/m, () => `const F
 if (!updatedWorker.includes(`"${url}"`)) throw new Error("No se encontró FOODS_URL en public/sw.js");
 if (updatedWorker !== worker) fs.writeFileSync(SERVICE_WORKER, updatedWorker);
 
-console.log(`\n${url}: ${rows.length} alimentos (${incomplete} incompletos y ${duplicates.length} duplicados descartados)`);
+console.log(`\n${url}: ${rows.length} alimentos (${incomplete} incompletos y ${duplicates.length + merged.length} duplicados descartados)`);
 report("Sin traducción", untranslated);
 report("Cambiaron de nombre: revisar la traducción", renamed);
 report("Traducciones para revisar", problems);
-report("Nombres en español repetidos", repeated);
+report(
+  "Mismo nombre y valores distintos: falta un dato que los distinga",
+  conflicts.map((foods) =>
+    [foods[0].name, ...foods.map((food) => `${food.fdcId} ${food.originalName} (${food.values.join("/")})`)].join("\n    ")
+  )
+);
+report("Unidos por tener el mismo nombre y valores similares", merged.map((food) => `${food.fdcId} ${food.originalName} => ${food.name}`));
 
 function report(title, items) {
   console.log(`\n${title}: ${items.length}`);
