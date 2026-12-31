@@ -32,6 +32,9 @@ export function CustomFoodsSection() {
   const createButton = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  // Cambia en cada apertura: reabrir mientras se cierra no puede heredar lo escrito antes.
+  const [formKey, setFormKey] = useState(0);
+  const [formSaving, setFormSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   // Se conserva al cerrar, para que el diálogo no cambie mientras desaparece.
   const [selected, setSelected] = useState<CatalogFood | undefined>();
@@ -42,6 +45,7 @@ export function CustomFoodsSection() {
 
   function openForm(food?: CatalogFood) {
     setSelected(food);
+    setFormKey((key) => key + 1);
     setFormOpen(true);
   }
 
@@ -115,7 +119,7 @@ export function CustomFoodsSection() {
         Crear alimento
       </Button>
 
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+      <Dialog open={formOpen} onOpenChange={(open) => !formSaving && setFormOpen(open)}>
         <DialogContent
           showCloseButton={false}
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
@@ -124,7 +128,9 @@ export function CustomFoodsSection() {
             <DialogTitle>{selected ? "Editar alimento" : "Crear alimento"}</DialogTitle>
           </DialogHeader>
           <CustomFoodForm
+            key={formKey}
             food={selected}
+            onSavingChange={setFormSaving}
             onSaved={handleSaved}
             onCancel={() => setFormOpen(false)}
           />
