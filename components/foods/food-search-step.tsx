@@ -34,6 +34,9 @@ export function FoodSearchStep({
   const { results, catalog, customFoods } = useFoodSearch(query);
   const hasQuery = query.trim() !== "";
   const active = results[activeIndex];
+  // USDA repite algunos alimentos en más de una base, con valores algo distintos.
+  const names = results.map((food) => food.name);
+  const repeatedNames = new Set(names.filter((name, index) => names.indexOf(name) !== index));
   const optionId = (index: number) => `${listId}-${index}`;
 
   useEffect(() => {
@@ -119,7 +122,7 @@ export function FoodSearchStep({
                 index === activeIndex && "bg-muted hover:bg-muted"
               )}
             >
-              <FoodName food={food} />
+              <FoodName food={food} showId={repeatedNames.has(food.name)} />
               <span className="shrink-0 text-right leading-tight tabular-nums">
                 <span className="font-medium">{formatCalories(food.per100g.calories)} kcal</span>
                 <span className="block text-xs text-muted-foreground">por 100 g</span>
@@ -170,8 +173,11 @@ export function FoodSearchStep({
   );
 }
 
-function FoodName({ food }: { food: CatalogFood }) {
-  const detail = food.source === "custom" ? "Tuyo" : getPreparation(food);
+function FoodName({ food, showId }: { food: CatalogFood; showId: boolean }) {
+  const detail =
+    food.source === "custom"
+      ? "Tuyo"
+      : [getPreparation(food), showId && `FDC ID ${food.fdcId}`].filter(Boolean).join(" · ");
   return (
     <span className="min-w-0">
       <span className="line-clamp-3 break-words">{food.name}</span>

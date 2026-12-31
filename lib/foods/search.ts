@@ -1,4 +1,5 @@
 import { getEverydayRank } from "@/lib/foods/everyday";
+import { forEachInSlices } from "@/lib/foods/slices";
 import type { CatalogFood } from "@/lib/foods/types";
 
 export interface FoodMatch {
@@ -43,9 +44,6 @@ interface Term {
   postings: number[];
 }
 
-// Mientras se arma el índice, cada cuánto se le devuelve el control al navegador.
-const INDEX_SLICE_MS = 8;
-
 export function normalizeText(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
@@ -67,20 +65,10 @@ function toStem(word: string): string {
   return stem.replace(/z$/, "c");
 }
 
-/**
- * Arma el índice de a tramos, para no congelar la pantalla en un teléfono con los miles
- * de alimentos del catálogo.
- */
+/** Para el catálogo: arma el índice de a tramos. */
 export async function createFoodSearch(foods: CatalogFood[]): Promise<FoodSearch> {
   const index = new FoodIndex(foods);
-  let sliceStart = performance.now();
-  for (let i = 0; i < foods.length; i++) {
-    index.add(i);
-    if (performance.now() - sliceStart > INDEX_SLICE_MS) {
-      await new Promise((resolve) => setTimeout(resolve));
-      sliceStart = performance.now();
-    }
-  }
+  await forEachInSlices(foods, (_, i) => index.add(i));
   return (query, limit) => index.search(query, limit);
 }
 

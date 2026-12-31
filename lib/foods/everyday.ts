@@ -14,7 +14,6 @@ const EVERYDAY_FOODS = [
   "Pasta, cooked",
   "Pasta, cooked, enriched, without added salt",
   "Pasta, dry, unenriched",
-  "Noodles, egg, dry, enriched",
   "Bread, white",
   "Bread, French or Vienna",
   "Bread, whole wheat",
