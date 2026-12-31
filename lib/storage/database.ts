@@ -1,12 +1,18 @@
-// Base local del navegador (IndexedDB). Los datos nunca salen del dispositivo.
-const DATABASE_NAME = "nutrisnap";
-const DATABASE_VERSION = 1;
+// Bases locales del navegador (IndexedDB). Los datos nunca salen del dispositivo.
 
 export const MEALS_STORE = "meals";
 export const MEALS_BY_DATE_INDEX = "consumedAt";
 export const GOALS_STORE = "nutritionGoals";
+export const CUSTOM_FOODS_STORE = "customFoods";
 
-type StoreName = typeof MEALS_STORE | typeof GOALS_STORE;
+type MealsStoreName = typeof MEALS_STORE | typeof GOALS_STORE;
+type StoreName = MealsStoreName | typeof CUSTOM_FOODS_STORE;
+
+interface DatabaseDefinition {
+  name: string;
+  version: number;
+  upgrade: (database: IDBDatabase, oldVersion: number) => void;
+}
 
 const UNAVAILABLE_MESSAGE =
   "No pudimos acceder al almacenamiento del dispositivo. Revisá que el navegador no esté en modo privado ni bloquee los datos del sitio.";
@@ -28,20 +34,34 @@ function toStorageError(error: unknown, defaultMessage: string): StorageError {
   return new StorageError(isQuotaError ? QUOTA_MESSAGE : defaultMessage, error);
 }
 
-// Cada versión del esquema agrega su bloque, sin modificar los anteriores.
-function upgradeSchema(database: IDBDatabase, oldVersion: number) {
-  if (oldVersion < 1) {
-    const meals = database.createObjectStore(MEALS_STORE, { keyPath: "id" });
-    meals.createIndex(MEALS_BY_DATE_INDEX, "consumedAt");
-    database.createObjectStore(GOALS_STORE);
-  }
-}
+// En cada base, cada versión del esquema agrega su bloque, sin modificar los anteriores.
+const MEALS_DATABASE: DatabaseDefinition = {
+  name: "nutrisnap",
+  version: 1,
+  upgrade(database, oldVersion) {
+    if (oldVersion < 1) {
+      const meals = database.createObjectStore(MEALS_STORE, { keyPath: "id" });
+      meals.createIndex(MEALS_BY_DATE_INDEX, "consumedAt");
+      database.createObjectStore(GOALS_STORE);
+    }
+  },
+};
 
-async function openDatabase(): Promise<IDBDatabase> {
+// Va aparte para no subir la versión de la base de comidas: una versión anterior de la app,
+// que puede seguir guardada para usar sin conexión, ya no podría abrirla.
+const FOODS_DATABASE: DatabaseDefinition = {
+  name: "nutrisnap-foods",
+  version: 1,
+  upgrade(database, oldVersion) {
+    if (oldVersion < 1) database.createObjectStore(CUSTOM_FOODS_STORE, { keyPath: "id" });
+  },
+};
+
+async function openDatabase({ name, version, upgrade }: DatabaseDefinition): Promise<IDBDatabase> {
   try {
     return await new Promise((resolve, reject) => {
-      const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-      request.onupgradeneeded = (event) => upgradeSchema(request.result, event.oldVersion);
+      const request = indexedDB.open(name, version);
+      request.onupgradeneeded = (event) => upgrade(request.result, event.oldVersion);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -63,11 +83,13 @@ export function toPromise<T>(request: IDBRequest<T>): Promise<T> {
  * mientras la app está en segundo plano.
  */
 export async function withTransaction<T>(
-  storeNames: StoreName | StoreName[],
+  storeNames: StoreName | MealsStoreName[],
   mode: "readonly" | "readwrite",
   operation: (transaction: IDBTransaction) => Promise<T>
 ): Promise<T> {
-  const database = await openDatabase();
+  const database = await openDatabase(
+    storeNames === CUSTOM_FOODS_STORE ? FOODS_DATABASE : MEALS_DATABASE
+  );
   try {
     const transaction = database.transaction(storeNames, mode);
     const committed = new Promise<void>((resolve, reject) => {

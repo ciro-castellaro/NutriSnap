@@ -12,10 +12,23 @@ interface NumberFieldProps {
   /** Recibe null cuando el campo queda vacío. */
   onChange: (value: number | null) => void;
   onFocus?: () => void;
+  placeholder?: string;
+  required?: boolean;
+  error?: string;
 }
 
-export function NumberField({ label, value, max, onChange, onFocus }: NumberFieldProps) {
+export function NumberField({
+  label,
+  value,
+  max,
+  onChange,
+  onFocus,
+  placeholder,
+  required,
+  error,
+}: NumberFieldProps) {
   const id = useId();
+  const errorId = useId();
   // Mientras se escribe se muestra el texto tal cual ("12,"), no el número.
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -38,6 +51,10 @@ export function NumberField({ label, value, max, onChange, onFocus }: NumberFiel
         inputMode="decimal"
         autoComplete="off"
         className="tabular-nums"
+        placeholder={placeholder}
+        aria-required={required}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
         value={draft ?? (value === null ? "" : formatFoodValue(value))}
         onChange={handleChange}
         onFocus={(event) => {
@@ -47,6 +64,11 @@ export function NumberField({ label, value, max, onChange, onFocus }: NumberFiel
         }}
         onBlur={() => setDraft(null)}
       />
+      {error && (
+        <p id={errorId} className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
