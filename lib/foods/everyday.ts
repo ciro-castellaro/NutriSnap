@@ -190,28 +190,30 @@ const EVERYDAY_FOODS = [
  * Cómo se llama acá a algunos alimentos del catálogo, por su nombre original en USDA. Solo
  * si es el mismo alimento: los valores tienen que servir para lo que la persona comió.
  */
-const LOCAL_NAMES: Record<string, string[]> = {
-  "Beef, shortribs": ["asado"],
-  "Beef, rib, shortribs, separable lean and fat, choice, raw": ["asado"],
-  "Beef, roast": ["asado"],
-  "Beef, steak, NFS": ["bife"],
-  "Beef, steak, flank": ["vacío"],
-  "Veal, leg (top round), separable lean and fat, cooked, pan-fried, breaded": ["milanesa"],
-  "Beef, steak, country fried": ["milanesa"],
-  "Lettuce, salad with assorted vegetables including tomatoes and/or carrots, no dressing": [
-    "ensalada mixta",
+const LOCAL_NAMES = new Map<string, string[]>([
+  ["Beef, shortribs", ["asado"]],
+  ["Beef, rib, shortribs, separable lean and fat, choice, raw", ["asado"]],
+  ["Beef, roast", ["asado"]],
+  ["Beef, steak, NFS", ["bife"]],
+  ["Beef, steak, flank", ["vacío"]],
+  ["Veal, leg (top round), separable lean and fat, cooked, pan-fried, breaded", ["milanesa"]],
+  ["Beef, steak, country fried", ["milanesa"]],
+  [
+    "Lettuce, salad with assorted vegetables including tomatoes and/or carrots, no dressing",
+    ["ensalada mixta"],
   ],
-  "Fish, tuna, light, canned in water, drained solids": ["atún al natural"],
-  "Yogurt, plain, whole milk": ["yogur sin azúcar"],
-  "Yogurt, plain, low fat": ["yogur sin azúcar"],
-  "Potato, mashed, NFS": ["puré"],
-  "Pasta with sauce, NFS": ["pasta con tuco"],
-  "Tomato products, canned, sauce": ["tuco"],
-  "Coffee, brewed": ["café sin azúcar"],
-  "Tea, hot, leaf, black": ["té sin azúcar"],
-  "Soft drink, cola": ["coca", "coca cola"],
-  "Soft drink, cola, diet": ["coca light", "coca cola zero"],
-};
+  ["Fish, tuna, light, canned in water, drained solids", ["atún al natural"]],
+  ["Yogurt, plain, whole milk", ["yogur sin azúcar"]],
+  ["Yogurt, plain, low fat", ["yogur sin azúcar"]],
+  ["Cheese, feta", ["feta"]],
+  ["Potato, mashed, NFS", ["puré"]],
+  ["Pasta with sauce, NFS", ["pasta con tuco"]],
+  ["Tomato products, canned, sauce", ["tuco"]],
+  ["Coffee, brewed", ["café sin azúcar"]],
+  ["Tea, hot, leaf, black", ["té sin azúcar"]],
+  ["Soft drink, cola", ["coca", "coca cola"]],
+  ["Soft drink, cola, diet", ["coca light", "coca cola zero"]],
+]);
 
 const POSITIONS = new Map(EVERYDAY_FOODS.map((name, index) => [name, index]));
 
@@ -222,5 +224,5 @@ export function getEverydayRank(originalName: string | null): number | null {
 }
 
 export function getLocalNames(originalName: string): string[] {
-  return LOCAL_NAMES[originalName] ?? [];
+  return LOCAL_NAMES.get(originalName) ?? [];
 }

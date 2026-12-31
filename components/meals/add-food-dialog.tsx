@@ -107,7 +107,7 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
           />
         </div>
 
-        <StepContent key={`${session}-${step.name}`}>
+        <StepContent key={`${session}-${step.name}`} fitsDialog={step.name === "search"}>
           {step.name === "search" && (
             <FoodSearchStep
               query={query}
@@ -141,7 +141,14 @@ export function AddFoodDialog({ onAdd, highlighted = false }: AddFoodDialogProps
 }
 
 /** Deja listo para escribir el primer campo vacío: así el teclado no se cierra entre pasos. */
-function StepContent({ children }: { children: React.ReactNode }) {
+function StepContent({
+  fitsDialog,
+  children,
+}: {
+  /** No crece más que el diálogo: el paso tiene su propia lista que se desplaza. */
+  fitsDialog: boolean;
+  children: React.ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -150,7 +157,7 @@ function StepContent({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div ref={ref} className="flex flex-1 flex-col gap-3">
+    <div ref={ref} className={cn("flex flex-1 flex-col gap-3", fitsDialog && "min-h-0")}>
       {children}
     </div>
   );

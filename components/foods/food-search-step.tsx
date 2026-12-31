@@ -64,7 +64,7 @@ export function FoodSearchStep({
   if (hasQuery) {
     if (results.length > 0) {
       status = results.length === 1 ? "1 resultado" : `${results.length} resultados`;
-      if (quality === "partial") status += " parecidos";
+      if (quality !== "full") status += results.length === 1 ? " parecido" : " parecidos";
     } else if (catalog.status === "ready") status = "Sin resultados";
   }
 
@@ -103,11 +103,11 @@ export function FoodSearchStep({
         {status}
       </p>
 
-      <div className="-mx-4 min-h-32 flex-1 overflow-y-auto overscroll-contain px-2">
+      <div className="-mx-4 min-h-20 flex-1 overflow-y-auto overscroll-contain px-2">
         {!hasQuery && results.length > 0 && (
           <h3 className="px-2 pb-1 text-xs text-muted-foreground">Tus alimentos</h3>
         )}
-        {quality === "partial" && results.length > 0 && (
+        {quality !== "full" && results.length > 0 && (
           <p className="px-2 pb-1 text-xs text-muted-foreground">
             No está tal cual lo escribiste. Esto es lo más parecido:
           </p>

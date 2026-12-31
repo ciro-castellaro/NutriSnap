@@ -1,4 +1,6 @@
 import { getEverydayRank, getLocalNames } from "@/lib/foods/everyday";
+import { getPreparation } from "@/lib/foods/preparation";
+import { removeQuantities } from "@/lib/foods/quantities";
 import { forEachInSlices } from "@/lib/foods/slices";
 import type { CatalogFood } from "@/lib/foods/types";
 
@@ -43,18 +45,27 @@ const EVERYDAY_BONUS = 30;
 const EVERYDAY_RANK_BONUS = 15;
 
 const STOP_WORDS = new Set(["a", "al", "con", "de", "del", "el", "en", "la", "las", "los", "o", "para", "por", "y"]);
-/** Cantidades y envases: no dicen qué alimento es. */
-const QUERY_FILLERS = new Set(["un", "una", "unos", "unas", "vaso", "taza", "plato", "porcion", "rodaja"]);
+const ARTICLES = new Set(["un", "una", "unos", "unas"]);
+/** Un texto larguísimo no describe mejor un alimento y haría lenta la búsqueda. */
+const MAX_QUERY_WORDS = 8;
+/** Con menos letras, un error de tipeo se parece a cualquier cosa. */
+const MIN_TYPO_LENGTH = 5;
 
 /** Otras palabras del catálogo para lo mismo, y cuánto valen. Las claves van como raíz. */
-const EQUIVALENTS: Record<string, Array<[word: string, factor: number]>> = {
-  plancha: [["parrilla", 0.9], ["grill", 0.9]],
-  parrilla: [["grill", 0.9], ["plancha", 0.9]],
-  horno: [["asado", 0.8]],
-  hervid: [["cocido", 0.8]],
-  milanesa: [["rebozado", 0.7], ["empanado", 0.7]],
-  "sin azucar": [["diet", 0.9], ["sin endulzar", 0.9]],
-};
+const EQUIVALENTS = new Map<string, Array<[word: string, factor: number]>>([
+  ["plancha", [["parrilla", 0.9], ["grill", 0.9]]],
+  ["parrilla", [["grill", 0.9], ["plancha", 0.9]]],
+  ["horno", [["asado", 0.8]]],
+  ["hervid", [["cocido", 0.8]]],
+  ["milanesa", [["rebozado", 0.7], ["empanado", 0.7]]],
+  ["sin azucar", [["diet", 0.9], ["sin endulzar", 0.9]]],
+]);
+
+/**
+ * Comidas de acá que USDA no tiene. Solo sirve la palabra exacta, que puede ser de un
+ * alimento propio: "mate" traería "leche materna".
+ */
+const NOT_IN_USDA = new Set(["mate", "yerba", "choripan"]);
 
 interface Term {
   text: string;
@@ -87,11 +98,11 @@ function toWords(text: string): string[] {
 }
 
 function toQueryWords(query: string): string[] {
-  const words = toWords(query);
-  const meaningful = words.filter((word) => !QUERY_FILLERS.has(word));
-  if (meaningful.length > 0) return meaningful;
+  const text = removeQuantities(normalizeText(query));
+  const words = toWords(text).filter((word) => !ARTICLES.has(word));
   // Si solo hay palabras que se ignoran, puede ser el comienzo de otra: "la" de "lata".
-  return words.length > 0 ? words : (normalizeText(query).match(/[a-z0-9]+/g) ?? []);
+  const searched = words.length > 0 ? words : (text.match(/[a-z0-9]+/g) ?? []);
+  return [...new Set(searched)].slice(0, MAX_QUERY_WORDS);
 }
 
 /**
@@ -217,6 +228,9 @@ class FoodIndex {
       for (const word of toWords(food.originalName)) addWord(word, ORIGINAL_NAME_SCORE);
     }
 
+    // "Fideos crudos" son los secos, que en el nombre no dicen "crudo".
+    if (getPreparation(food) === "Crudo") addWord("crudo", NAME_SCORE * ALIAS_FACTOR);
+
     for (const [word, score] of scores) {
       let term = this.terms.get(word);
       if (!term) {
@@ -272,9 +286,10 @@ class FoodIndex {
   private scoreWord(word: string, allowTypos: boolean): Float32Array {
     const scores = new Float32Array(this.foods.length);
     const stem = toStem(word);
+    const isNotInUsda = NOT_IN_USDA.has(word.replace(/s$/, ""));
     const letters = toLetters(word);
     const maxTypos = allowTypos ? getMaxTypos(word) : 0;
-    const equivalents = (EQUIVALENTS[stem] ?? []).map(([text, factor]) => ({
+    const equivalents = (EQUIVALENTS.get(stem) ?? []).map(([text, factor]) => ({
       stem: toStem(text),
       factor,
     }));
@@ -299,10 +314,11 @@ class FoodIndex {
         isWholeWord ||= term.postings.some((value, i) => i % 2 === 1 && value > NAME_SCORE);
         continue;
       }
+      if (isNotInUsda) continue;
       const equivalent = equivalents.find((other) => other.stem === term.stem);
       if (equivalent) addScores(term, equivalent.factor);
       else if (term.text.startsWith(word)) prefixes.push(term);
-      else if (maxTypos > 0 && countBits(letters & ~term.letters) <= maxTypos) {
+      else if (maxTypos > 0 && hasSameStart(word, term.text) && countBits(letters & ~term.letters) <= maxTypos) {
         const typos = countTypos(word, term.text, maxTypos);
         if (typos <= maxTypos) addScores(term, TYPO_FACTOR / typos, minScore);
       }
@@ -350,8 +366,17 @@ function getBaseScore(food: CatalogFood, nameWordCount: number): number {
 function getMaxTypos(word: string): number {
   // "sin gas" y "sin grasa" se escriben parecido y no son lo mismo.
   if (word.startsWith("sin ")) return word.length < 10 ? 0 : 1;
-  if (word.length < 4) return 0;
+  if (word.length < MIN_TYPO_LENGTH || /\d/.test(word)) return 0;
   return word.length < 9 ? 1 : 2;
+}
+
+/**
+ * En una palabra corta, la primera letra casi nunca es la equivocada: "yerba" no es "hierba".
+ * Salvo la hache, que se olvida.
+ */
+function hasSameStart(word: string, term: string): boolean {
+  if (word.length > 6 || word[0] === term[0]) return true;
+  return term[0] === "h" && term[1] === word[0];
 }
 
 /**
