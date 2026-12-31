@@ -97,7 +97,7 @@ export function ManualFoodStep({ initialName, onAdd, onBack }: ManualFoodStepPro
       </div>
 
       {/* Fijo abajo: con el teclado abierto el formulario no entra entero. */}
-      <div className="sticky bottom-0 -mb-4 grid grid-cols-2 gap-2 bg-popover pt-1 pb-4">
+      <div className="sticky -bottom-4 -mb-4 grid grid-cols-2 gap-2 bg-popover pt-1 pb-4">
         <Button type="button" variant="outline" onClick={onBack}>
           Volver
         </Button>
