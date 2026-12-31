@@ -15,8 +15,7 @@ import type { FoodAnalysisResult } from "@/types/nutrition";
 
 // Los tiempos incluyen subir la foto, que en una conexión móvil puede ser lento.
 const TOTAL_BUDGET_MS = 90_000;
-const PROVIDER_TIMEOUT_MS = 45_000;
-const SINGLE_PROVIDER_TIMEOUT_MS = 60_000;
+const PROVIDER_TIMEOUT_MS = 60_000;
 
 const RUNNERS: Record<
   AiProviderId,
@@ -98,16 +97,16 @@ export async function analyzeFood(
     const apiKey = keys[id];
     return apiKey ? [{ id, name, apiKey }] : [];
   });
-  const maxTimeout =
-    configured.length === 1 ? SINGLE_PROVIDER_TIMEOUT_MS : PROVIDER_TIMEOUT_MS;
 
   for (const [index, { id, name, apiKey }] of configured.entries()) {
-    // Lo que queda se reparte entre los proveedores que faltan probar.
-    const share = (deadline - Date.now()) / (configured.length - index);
+    // El primero no cede tiempo a los demás: sumar claves de respaldo no tiene que
+    // cortar un análisis lento que antes llegaba a terminar.
+    const remaining = deadline - Date.now();
+    const share = index === 0 ? remaining : remaining / (configured.length - index);
     if (share <= 0) break;
 
     try {
-      const raw = await runWithTimeout(id, input, apiKey, Math.min(maxTimeout, share));
+      const raw = await runWithTimeout(id, input, apiKey, Math.min(PROVIDER_TIMEOUT_MS, share));
       return toFoodAnalysisResult(raw);
     } catch (error) {
       const failure = error instanceof ProviderError ? error : new ProviderError("unavailable");
