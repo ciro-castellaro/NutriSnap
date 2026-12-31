@@ -55,6 +55,35 @@ const CHECKS = [
   ["seco", /\bdried\b/i, /\b(sec[oa]s?|desecad|deshidratad|en polvo|pasas?|orejones|secad|liofilizad|semisec)/i],
   ["congelado", /\bfrozen\b(?! (yogurt|dessert|drink|novelties|daiquiri|margarita|custard|dairy))/i, /\b(congelad|helad|frozen|granizad)/i],
   ["enlatado", /\bcanned\b/i, /\b(enlatad|en lata|lata|en conserva|envasad)/i],
+  ["hojas", /\b(leaf|leaves)\b/i, /\b(hojas?|hebras|laurel|en rama)\b/i],
+  ["piel o cáscara", /\b(skins?|skinless|peels?|peeled|unpeeled|rinds?)\b/i, /(piel|cáscara|pelad|pelar|chicharr)/i],
+  ["hueso", /\b((?<!t-)bones?(?! health)|bone-in|boneless|deboned)\b/i, /(hues|espina|médula)/i],
+  ["semillas", /\b(?<!pumpkin )(seeds?|seeded|seedless)\b/i, /(semilla|pepita|sésamo)/i],
+  ["jugo", /\bjuices?\b(?! drink)/i, /(jugo|juice|néctar)/i],
+  ["aceite", /\boils?\b/i, /aceite/i],
+  ["jarabe", /\bsyrup\b(?!\/caramel)/i, /(jarabe|almíbar|salsa de chocolate)/i],
+  ["en polvo o seco", /\b(powder|powdered|dry)\b/i, /(polvo|impalpable|powder|\bsec[oa]s?\b)/i],
+  ["mezcla", /\bmix\b/i, /(mezcla|mix|\bpolvo|de paquete|de caja)/i],
+  ["concentrado", /\bconcentrated?\b/i, /concentrad/i],
+  ["sin diluir", /\bundiluted\b/i, /sin diluir/i],
+  ["sin preparar", /\bunprepared\b/i, /sin preparar/i],
+  ["reconstituido", /\breconstituted\b/i, /reconstitu/i],
+  ["escurrido", /\bdrained\b/i, /escurrid/i],
+  ["endulzado", /\bsweetened\b/i, /(endulz|azúcar|edulcor|sweetened)/i],
+  ["sin endulzar", /\bunsweetened\b/i, /sin (endulzar|azúcar)/i],
+  ["solo", /\b(meat|skin|lean|fat|white|yolk) only\b/i, /\bsol[oa]\b/i],
+];
+
+// Lo que cambia mucho las calorías y no puede aparecer si USDA no lo dice.
+const EXTRAS = [
+  ["cocido", /(?<!\p{L})(cocid|hervid)[oa]s?(?!\p{L})/iu, /\b(cooked|boiled|boiling|simmered|steamed|hard-boiled|heated|microwaved|baked)\b|^oatmeal,/i],
+  ["en polvo", /en polvo/i, /\b(powder|powdered|dry|mix|granules|instant|cocoa)\b/i],
+  ["seco", /(?<!\p{L})(?<!frut[oa]s )sec[oa]s?(?!\p{L})/iu, /\b(dry|dried|dehydrated|prunes?|jerky|desiccated|instant oatmeal|au jus)\b/i],
+  ["jugo", /(?<!\p{L})jugos?(?!\p{L})/iu, /\b(juices?|limeade)\b/i],
+  ["aceite", /(?<!\p{L})aceites?(?!\p{L})/iu, /\b(oils?|filled|oil-\w+)\b/i],
+  ["concentrado", /concentrad/i, /concentrate/i],
+  ["escurrido", /escurrid/i, /drained/i],
+  ["edulcorante", /edulcorante/i, /\b(sweeteners?|sugar substitute|aspartame|low.calorie)\b/i],
 ];
 
 const numbers = (text) =>
@@ -66,6 +95,8 @@ export function findProblems(en, es) {
     ([label]) => `falta "${label}"`
   );
   if (/\bcrud[oa]s?\b/i.test(es) && !/\b(raw|uncooked|unprepared|prosciutto)/i.test(en)) problems.push('sobra "crudo"');
+  for (const [label, translated, original] of EXTRAS)
+    if (translated.test(es) && !original.test(en)) problems.push(`sobra "${label}"`);
   if (/\bsin\b/i.test(es.replace(/\([^)]*\)/g, "")) && !/\b(without|no|not|non|free|un\w+|less|only|NFS|NS|calorie|\w+less|excluding|non\w+|off|removed|pitted|crude|trimmed|low calorie|hulled|dehulled|debranned|seeded|cider|pone|batter or dough)\b/i.test(en))
     problems.push('sobra "sin"');
   if (numbers(en) !== numbers(es)) problems.push("no coinciden los números");

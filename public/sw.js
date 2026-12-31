@@ -7,7 +7,9 @@ const PAGES = ["/", "/meals", "/meals/new", "/meals/detail", "/settings"];
 const OFFLINE_URL = "/offline.html";
 // La base de alimentos. Lo actualiza scripts/foods/build.mjs: el nombre lleva un hash del
 // contenido, así que solo se descarga cuando cambian los datos.
-const FOODS_URL = "/foods/catalog-7650ae50cdc4.json";
+const FOODS_URL = "/foods/catalog-2502c24fc36b.json";
+
+const SAVE_FOODS = "save-foods";
 
 const CACHE_PREFIX = "nutrisnap-offline-";
 const FALLBACK_CACHE = "nutrisnap-fallback";
@@ -24,9 +26,7 @@ const ABANDONED_COPY_MS = 10 * 60_000;
 self.addEventListener("install", (event) => {
   // Solo la página de "sin conexión" es indispensable. Si la copia de la app no se
   // puede guardar ahora, se vuelve a intentar al abrir una página.
-  event.waitUntil(
-    saveFallback().then(() => Promise.all([saveCopy().catch(() => {}), saveFoods().catch(() => {})]))
-  );
+  event.waitUntil(saveFallback().then(() => saveCopy().catch(() => {})));
   self.skipWaiting();
 });
 
@@ -34,12 +34,18 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       await self.clients.claim();
+      // En un evento aparte: esperar acá la descarga frenaría los pedidos de las páginas.
+      self.registration.active?.postMessage(SAVE_FOODS);
       const names = await caches.keys();
       await Promise.all(
         names.filter((name) => name.startsWith(LEGACY_CACHE_PREFIX)).map((name) => caches.delete(name))
       );
     })()
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data === SAVE_FOODS) event.waitUntil(saveFoods().catch(() => {}));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -67,7 +73,7 @@ async function respondToNavigation(event, path) {
   // también hay que enterarse de que se publicó una versión nueva.
   const copy = network.then((response) => (response.ok ? response.clone() : null));
   event.waitUntil(copy.then((response) => response && refreshCopy(path, response)).catch(() => {}));
-  // Por si no se pudo guardar al instalar. Si ya está, no descarga nada.
+  // Por si no se pudo guardar al activarse. Si ya está, no descarga nada.
   event.waitUntil(saveFoods().catch(() => {}));
 
   const response = await settleInTime(network);
