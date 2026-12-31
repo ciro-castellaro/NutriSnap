@@ -13,6 +13,7 @@ export type ProviderErrorKind =
   | "invalid-key"
   | "forbidden"
   | "quota"
+  | "rate-limited"
   | "unreadable"
   | "rejected"
   | "unsupported-region"

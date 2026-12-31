@@ -51,7 +51,7 @@ export async function analyzeWithGemini(
     if (body.includes("location is not supported")) {
       throw new ProviderError("unsupported-region", response.status);
     }
-    throw errorFromStatus(response.status);
+    throw errorFromStatus(response.status, body);
   }
 
   const data = await response.json();

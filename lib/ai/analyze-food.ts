@@ -33,23 +33,24 @@ const RUNNERS: Record<
   groq: { models: GROQ_MODELS, run: analyzeWithGroq },
 };
 
-// Fallas pasajeras: son las únicas que se reintentan.
-function isTemporary(kind: ProviderErrorKind | undefined): boolean {
-  return kind === "timeout" || kind === "unavailable";
-}
+// Fallas pasajeras, las únicas que se reintentan. Van de la más a la menos clara, para
+// mostrar una sola.
+const TEMPORARY: ProviderErrorKind[] = ["unavailable", "rate-limited", "timeout", "network"];
 
 // Fallas de un modelo que otro del mismo proveedor puede no tener.
-function isModelSpecific(kind: ProviderErrorKind): boolean {
-  return kind === "quota" || kind === "rejected";
-}
+const MODEL_SPECIFIC: ProviderErrorKind[] = ["quota", "rate-limited", "rejected"];
 
-// Fallas de la clave o de la conexión: valen para todos los modelos del proveedor.
-const PROVIDER_WIDE: ReadonlySet<ProviderErrorKind> = new Set([
+// Qué falla representa a un proveedor con varios modelos: las de la clave valen para
+// todos, y mientras quede una pasajera todavía puede responder.
+const PROVIDER_PRIORITY: ProviderErrorKind[] = [
   "invalid-key",
   "forbidden",
   "unsupported-region",
-  "network",
-]);
+  ...TEMPORARY,
+  "quota",
+  "unreadable",
+  "rejected",
+];
 
 // El tiempo incluye subir la foto: no se sabe si la demora es del proveedor.
 const TIMEOUT_TITLE = "El análisis tarda demasiado";
@@ -64,9 +65,7 @@ const ERROR_PRIORITY: ProviderErrorKind[] = [
   "unreadable",
   "rejected",
   "unsupported-region",
-  "unavailable",
-  "timeout",
-  "network",
+  ...TEMPORARY,
 ];
 
 function toAnalyzeFoodError(
@@ -123,6 +122,12 @@ function toAnalyzeFoodError(
         hasBackupKeys
           ? "Tu foto está bien. Probá de nuevo en unos minutos."
           : "Tu foto está bien. Probá de nuevo en unos minutos o agregá la clave de otro proveedor en Ajustes.",
+        false
+      );
+    case "rate-limited":
+      return new AnalyzeFoodError(
+        `Demasiados pedidos seguidos a ${provider}`,
+        "Tu foto está bien. Esperá un minuto y probá de nuevo.",
         false
       );
     case "network":
@@ -200,28 +205,35 @@ interface ProviderState {
   failures: Map<string, ProviderErrorKind>;
 }
 
-/**
- * La falla que representa al proveedor. Si algún modelo tuvo una pasajera gana esa:
- * todavía puede responder, aunque otro haya llegado a su límite.
- */
 function getFailure({ failures }: ProviderState): ProviderErrorKind | undefined {
   const kinds = [...failures.values()];
-  for (const kind of PROVIDER_WIDE) if (kinds.includes(kind)) return kind;
-  if (kinds.includes("unavailable")) return "unavailable";
-  if (kinds.includes("timeout")) return "timeout";
-  return ERROR_PRIORITY.find((kind) => kinds.includes(kind));
+  return PROVIDER_PRIORITY.find((kind) => kinds.includes(kind));
 }
 
 function describeRetry(pending: ProviderState[]): Pick<AnalysisRetry, "reason" | "detail"> {
-  const overloaded = pending.filter((provider) => getFailure(provider) === "unavailable");
-  if (overloaded.length === 0) return { reason: TIMEOUT_TITLE, detail: TIMEOUT_DETAIL };
-  return {
-    reason:
-      overloaded.length === 1
-        ? `${overloaded[0].name} está saturado`
-        : "Los proveedores de IA están saturados",
-    detail: "Tu foto está bien: el problema es del proveedor de IA. Seguimos probando.",
-  };
+  const kind = TEMPORARY.find((item) => pending.some((provider) => getFailure(provider) === item));
+  const [first, ...others] = pending.filter((provider) => getFailure(provider) === kind);
+  switch (kind) {
+    case "unavailable":
+      return {
+        reason: others.length
+          ? "Los proveedores de IA están saturados"
+          : `${first.name} está saturado`,
+        detail: "Tu foto está bien: el problema es del proveedor de IA. Seguimos probando.",
+      };
+    case "rate-limited":
+      return {
+        reason: `Demasiados pedidos seguidos a ${first.name}`,
+        detail: "Tu foto está bien: hay que esperar un momento. Seguimos probando.",
+      };
+    case "network":
+      return {
+        reason: "Se cortó la conexión",
+        detail: "Revisá tu conexión a internet. Seguimos probando.",
+      };
+    default:
+      return { reason: TIMEOUT_TITLE, detail: TIMEOUT_DETAIL };
+  }
 }
 
 /** Analiza la foto desde el navegador, con las claves propias del usuario. */
@@ -243,16 +255,15 @@ export async function analyzeFood(
   let pending = configured;
   for (let retry = 0; ; retry++) {
     for (const { id, name, apiKey, failures } of pending) {
-      // Los reintentos alternan entre los modelos que siguen en carrera. Si uno queda
-      // descartado, el otro se prueba en el momento.
-      while (Date.now() < startLimit) {
-        const models = RUNNERS[id].models.filter((model) => {
-          const failure = failures.get(model);
-          return !failure || isTemporary(failure);
-        });
-        if (models.length === 0) break;
-        const model = models[retry % models.length];
-
+      const models = RUNNERS[id].models.filter((model) => {
+        const failure = failures.get(model);
+        return !failure || TEMPORARY.includes(failure);
+      });
+      // Los reintentos alternan entre los modelos que siguen en carrera. Si el que toca
+      // llegó a un límite o no está disponible, el otro se prueba en el momento.
+      const first = retry % models.length;
+      for (const model of [...models.slice(first), ...models.slice(0, first)]) {
+        if (Date.now() >= startLimit) break;
         try {
           return toFoodAnalysisResult(await runWithTimeout(id, input, { apiKey, signal, model }));
         } catch (error) {
@@ -260,12 +271,17 @@ export async function analyzeFood(
           const failure = error instanceof ProviderError ? error : new ProviderError("unavailable");
           console.warn(`[analyzeFood] ${name} (${model}): ${failure.message}`);
           failures.set(model, failure.kind);
-          if (!isModelSpecific(failure.kind)) break;
+          if (!MODEL_SPECIFIC.includes(failure.kind)) break;
         }
       }
     }
 
-    pending = pending.filter((provider) => isTemporary(getFailure(provider)));
+    pending = pending.filter((provider) => {
+      const kind = getFailure(provider);
+      // Sin conexión desde el principio no se insiste; un corte entre reintentos sí.
+      if (kind === "network") return retry > 0;
+      return kind !== undefined && TEMPORARY.includes(kind);
+    });
     const outOfTime = Date.now() + RETRY_DELAY_MS >= startLimit;
     if (pending.length === 0 || retry === MAX_RETRIES || outOfTime) break;
 

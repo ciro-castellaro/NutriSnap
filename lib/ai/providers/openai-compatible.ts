@@ -46,7 +46,7 @@ export async function analyzeWithOpenAICompatible(
     if (body.includes("json_validate_failed")) {
       throw new ProviderError("unreadable", response.status);
     }
-    throw errorFromStatus(response.status);
+    throw errorFromStatus(response.status, body);
   }
 
   const data = await response.json();
@@ -54,7 +54,7 @@ export async function analyzeWithOpenAICompatible(
 
   // OpenRouter puede responder 200 y traer el error adentro del cuerpo.
   const error = data?.error ?? choice?.error;
-  if (error) throw errorFromStatus(Number(error.code) || 502);
+  if (error) throw errorFromStatus(Number(error.code) || 502, JSON.stringify(error));
 
   return parseFoodAnalysis(choice?.message?.content);
 }

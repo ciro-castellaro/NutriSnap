@@ -45,7 +45,7 @@ The app has no AI keys of its own. To analyze photos, each user adds at least on
 
 * Keys are stored in the browser's `localStorage`, only on that device.
 * Photos are compressed in the browser and sent directly to the provider. Neither photos nor keys go through the app's server.
-* Providers with a saved key are tried in the order above; if one fails, the next one is used right away. If none could answer, those that failed temporarily (overloaded or timed out) are retried up to 5 times, 5 seconds apart. Invalid keys, usage limits and other permanent failures are not retried. For Gemini, retries alternate between its two models, and if one reaches its usage limit or is not available the other is used right away. Each request has a 60-second limit, and no new one starts after 3 minutes.
+* Providers with a saved key are tried in the order above; if one fails, the next one is used right away. If none could answer, those that failed temporarily (overloaded, timed out or over a per-minute limit) are retried up to 5 times, 5 seconds apart. Losing the connection between retries does not stop them. Invalid keys, daily usage limits and other permanent failures are not retried. For Gemini, retries alternate between its two models, and if one reaches its usage limit or is not available the other is used right away. Each request has a 60-second limit, and no new one starts after 3 minutes.
 * Models are constants in `lib/ai/providers/`. The browser can only call the origins listed in the Content-Security-Policy in `next.config.ts`; add the origin there when adding a provider.
 
 ## Project Structure
