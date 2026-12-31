@@ -92,7 +92,7 @@ export function ImportBackupDialog({
         </dl>
 
         {goals && (
-          <label className="flex min-h-11 items-start gap-3 rounded-lg border p-3">
+          <label className="flex min-h-11 items-start gap-3 rounded-xl border border-input p-3">
             <input
               type="checkbox"
               className="mt-0.5 size-5 shrink-0 accent-primary"
@@ -113,16 +113,12 @@ export function ImportBackupDialog({
         <DialogFooter>
           <Button
             variant="outline"
-            size="lg"
-            className="h-11"
             disabled={importing}
             onClick={() => onOpenChange(false)}
           >
             Cancelar
           </Button>
           <Button
-            size="lg"
-            className="h-11"
             disabled={importing || (newMeals === 0 && !replaceGoals)}
             onClick={handleImport}
           >

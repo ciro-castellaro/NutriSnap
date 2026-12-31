@@ -61,15 +61,10 @@ export function DeleteMealDialog({ mealId }: { mealId: string }) {
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" className="h-11" disabled={deleting} />}>
+          <DialogClose render={<Button variant="outline" disabled={deleting} />}>
             Cancelar
           </DialogClose>
-          <Button
-            variant="destructive"
-            className="h-11"
-            onClick={handleDelete}
-            disabled={deleting}
-          >
+          <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
             {deleting ? "Eliminando..." : "Eliminar"}
           </Button>
         </DialogFooter>

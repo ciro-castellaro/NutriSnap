@@ -44,7 +44,7 @@ function StoredMeal({ id }: { id: string }) {
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold">{MEAL_TYPE_LABELS[savedType ?? meal.mealType]}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{MEAL_TYPE_LABELS[savedType ?? meal.mealType]}</h1>
         <p className="text-sm text-muted-foreground">
           {new Date(meal.consumedAt).toLocaleString("es-AR", {
             day: "numeric",

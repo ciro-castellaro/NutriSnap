@@ -37,7 +37,7 @@ export function NumberField({ label, value, max, onChange, onFocus }: NumberFiel
         type="text"
         inputMode="decimal"
         autoComplete="off"
-        className="h-11 tabular-nums"
+        className="tabular-nums"
         value={draft ?? (value === null ? "" : formatFoodValue(value))}
         onChange={handleChange}
         onFocus={(event) => {

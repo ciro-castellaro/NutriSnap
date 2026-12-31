@@ -24,22 +24,22 @@ export function AnalysisFailedStep({
       </div>
 
       <div className="flex flex-col gap-1">
-        <h1 className="text-lg font-semibold">No pudimos analizar la foto</h1>
+        <h1 className="text-xl font-semibold tracking-tight">No pudimos analizar la foto</h1>
         <p role="alert" className="text-sm text-muted-foreground">
           {message}
         </p>
       </div>
 
       <div className="flex w-full max-w-xs flex-col gap-3">
-        <Button size="lg" className="h-14 text-base" onClick={onRetry}>
-          <RotateCw className="size-5" />
+        <Button size="lg" onClick={onRetry}>
+          <RotateCw />
           Reintentar con esta foto
         </Button>
-        <Button size="lg" variant="outline" className="h-14 text-base" onClick={onManualEntry}>
-          <PencilLine className="size-5" />
+        <Button size="lg" variant="outline" onClick={onManualEntry}>
+          <PencilLine />
           Cargar a mano
         </Button>
-        <Button size="lg" variant="ghost" className="h-11" onClick={onChangePhoto}>
+        <Button variant="ghost" onClick={onChangePhoto}>
           Usar otra foto
         </Button>
       </div>

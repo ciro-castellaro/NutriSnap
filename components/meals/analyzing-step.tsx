@@ -15,7 +15,7 @@ export function AnalyzingStep({ imageUrl }: AnalyzingStepProps) {
         </div>
       </div>
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold">Analizando tu comida...</h2>
+        <h1 className="text-xl font-semibold tracking-tight">Analizando tu comida...</h1>
         <p className="text-sm text-muted-foreground">
           Detectando alimentos y estimando porciones. Con una conexión lenta puede tardar
           más de un minuto.

@@ -12,7 +12,7 @@ export function LoadError({ message, onRetry }: LoadErrorProps) {
         {message}
       </p>
       {onRetry && (
-        <Button variant="outline" size="lg" onClick={onRetry}>
+        <Button variant="outline" onClick={onRetry}>
           Reintentar
         </Button>
       )}

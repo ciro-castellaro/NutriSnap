@@ -61,7 +61,6 @@ export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
             </Label>
             <Input
               id={nameId}
-              className="h-11"
               value={food.name}
               maxLength={MAX_FOOD_NAME_LENGTH}
               placeholder="Nombre del alimento"
@@ -71,7 +70,7 @@ export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
           <Button
             variant="ghost"
             size="icon"
-            className="size-11 text-muted-foreground hover:text-destructive"
+            className="text-muted-foreground hover:text-destructive"
             onClick={onRemove}
             aria-label={food.name ? `Quitar ${food.name}` : "Quitar alimento"}
           >
@@ -80,7 +79,7 @@ export function FoodCard({ food, onChange, onRemove }: FoodCardProps) {
         </div>
 
         {lowConfidence && (
-          <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+          <div className="flex items-center gap-1.5 rounded-lg bg-warning/10 px-2.5 py-2 text-xs text-warning">
             <TriangleAlert className="size-3.5 shrink-0" />
             No estoy seguro de este alimento ni de la porción. Revisá los valores.
           </div>

@@ -18,3 +18,10 @@ export function getDayKey(date: Date, offsetDays = 0): string {
 export function getDayRange(date: Date): { start: Date; end: Date } {
   return { start: startOfDay(date), end: startOfDay(date, 1) };
 }
+
+/** Fecha para mostrar, como "Miércoles 30 de diciembre". */
+export function formatFullDate(date: Date): string {
+  const weekday = date.toLocaleDateString("es-AR", { weekday: "long" });
+  const day = date.toLocaleDateString("es-AR", { day: "numeric", month: "long" });
+  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${day}`;
+}
