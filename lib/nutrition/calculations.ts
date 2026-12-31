@@ -1,4 +1,4 @@
-import { APP_TIME_ZONE, getDayKey } from "@/lib/nutrition/dates";
+import { getDayKey } from "@/lib/nutrition/dates";
 import type { FoodItem, MealType } from "@/types/nutrition";
 
 export function generateId(): string {
@@ -48,7 +48,6 @@ export function formatDayLabel(dateIso: string, now: Date = new Date()): string 
   if (dayKey === getDayKey(now, -1)) return "Ayer";
 
   return date.toLocaleDateString("es-AR", {
-    timeZone: APP_TIME_ZONE,
     day: "numeric",
     month: "long",
   });

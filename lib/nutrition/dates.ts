@@ -1,49 +1,20 @@
-// Los días se calculan siempre en esta zona, sin depender de la del servidor.
-export const APP_TIME_ZONE = "America/Argentina/Buenos_Aires";
+// Los días se calculan en la zona horaria del dispositivo.
 
-const partsFormatter = new Intl.DateTimeFormat("en-US", {
-  timeZone: APP_TIME_ZONE,
-  hourCycle: "h23",
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  hour: "numeric",
-  minute: "numeric",
-  second: "numeric",
-});
-
-// Hora local de la app expresada como si fuera UTC, para poder operar con ella.
-function toWallClockMs(date: Date): number {
-  const parts: Record<string, number> = {};
-  for (const { type, value } of partsFormatter.formatToParts(date)) {
-    parts[type] = Number(value);
-  }
-  return Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    parts.hour,
-    parts.minute,
-    parts.second
-  );
+function startOfDay(date: Date, offsetDays = 0): Date {
+  // Se suma por calendario: con cambio de hora un día dura 23 o 25 horas.
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offsetDays);
 }
 
-function fromWallClockMs(wallClockMs: number): Date {
-  const offsetAt = (ms: number) => toWallClockMs(new Date(ms)) - ms;
-  // La segunda pasada corrige el offset si cambió cerca de esa hora.
-  const estimate = wallClockMs - offsetAt(wallClockMs);
-  return new Date(wallClockMs - offsetAt(estimate));
-}
-
-/** Día calendario en la zona de la app, como "YYYY-MM-DD" (ordenable como texto). */
+/** Día calendario del dispositivo, como "YYYY-MM-DD" (ordenable como texto). */
 export function getDayKey(date: Date, offsetDays = 0): string {
-  const day = new Date(toWallClockMs(date));
-  day.setUTCDate(day.getUTCDate() + offsetDays);
-  return day.toISOString().slice(0, 10);
+  const day = startOfDay(date, offsetDays);
+  const year = String(day.getFullYear()).padStart(4, "0");
+  const month = String(day.getMonth() + 1).padStart(2, "0");
+  const dayOfMonth = String(day.getDate()).padStart(2, "0");
+  return `${year}-${month}-${dayOfMonth}`;
 }
 
 /** Rango semiabierto del día que contiene a `date`: [start, end). */
 export function getDayRange(date: Date): { start: Date; end: Date } {
-  const startOf = (dayKey: string) => fromWallClockMs(Date.parse(`${dayKey}T00:00:00Z`));
-  return { start: startOf(getDayKey(date)), end: startOf(getDayKey(date, 1)) };
+  return { start: startOfDay(date), end: startOfDay(date, 1) };
 }
