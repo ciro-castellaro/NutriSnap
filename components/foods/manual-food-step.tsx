@@ -96,7 +96,8 @@ export function ManualFoodStep({ initialName, onAdd, onBack }: ManualFoodStepPro
         <NumberField label="Grasas (g)" {...valueFieldProps("fat")} />
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      {/* Fijo abajo: con el teclado abierto el formulario no entra entero. */}
+      <div className="sticky bottom-0 -mb-4 grid grid-cols-2 gap-2 bg-popover pt-1 pb-4">
         <Button type="button" variant="outline" onClick={onBack}>
           Volver
         </Button>
